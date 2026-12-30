@@ -7,11 +7,16 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -40,10 +45,12 @@ import okhttp3.OkHttpClient
 data class NowPlaying(
     val detail: VideoDetail,
     val audioOnly: Boolean,
-    /** Label of the chosen video track ("720p"), null in audio-only. */
+    /** Label of the chosen video track ("720p") for progressive files; null for HLS (adaptive) and audio-only. */
     val quality: String?,
     /** True when we switched to audio-only only because the app went to the background. */
     val autoAudio: Boolean = false,
+    /** Playing the HLS manifest (adaptive; audio-only = video track switched off, no reload). */
+    val hls: Boolean = false,
 )
 
 /**
@@ -59,7 +66,6 @@ object PlayerHolder {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var saveJob: Job? = null
-    private var retriedUrl: String? = null
 
     private val _now = MutableStateFlow<NowPlaying?>(null)
     val now: StateFlow<NowPlaying?> = _now.asStateFlow()
@@ -83,6 +89,13 @@ object PlayerHolder {
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
+            // Start after ~0.7 s of media instead of the default 2.5 s (our streams are plain progressive files on
+            // a fast CDN, so a short start buffer is safe); keep up to 40 s ahead, which is light on 2 GB HUs.
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 40_000, 700, 2_000)
+                    .build()
+            )
             .build()
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -90,9 +103,8 @@ object PlayerHolder {
             }
 
             override fun onPlayerError(error: PlaybackException) = recover(error)
-
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) retriedUrl = null
+
                 if (state == Player.STATE_ENDED) _now.value?.let { onPosition?.invoke(it.detail.item.url, 0) }
             }
         })
@@ -102,16 +114,35 @@ object PlayerHolder {
 
     val player: ExoPlayer? get() = exo
 
-    /** Load and play [detail]. [startMs] < 0 = keep nothing, start at 0. */
+    /**
+     * Load and play [detail]. Prefers the HLS manifest: segmented + adaptive, so it starts in ~1–2 s even deep into
+     * a long video, and audio-only just switches the video track off. Progressive files are the fallback.
+     */
     fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long = 0) {
+        if (_now.value?.detail?.item?.url != detail.item.url) recoverStage = 0
+        play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null)
+    }
+
+    private fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long, useHls: Boolean) {
         val p = player(context)
         ensureService()
-        val source = buildSource(detail, audioOnly) ?: return
-        _now.value = NowPlaying(detail, audioOnly, if (audioOnly) null else source.second?.label)
+        val source = buildSource(detail, audioOnly, useHls) ?: return
+        val hls = source.second == null && detail.hlsUrl != null && (useHls || detail.item.isLive || detail.video.isEmpty())
+        applyTracks(p, videoOff = audioOnly && hls)
+        _now.value = NowPlaying(detail, audioOnly, if (audioOnly || hls) null else source.second?.label, hls = hls)
         p.setMediaSource(source.first, startMs.coerceAtLeast(0))
         p.prepare()
         p.play()
         startSaving()
+    }
+
+    /** Quality cap, H.264 first (hardware decoders on old HUs), and the video track on/off for HLS audio-only. */
+    private fun applyTracks(p: ExoPlayer, videoOff: Boolean) {
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setMaxVideoSize(Int.MAX_VALUE, PlayerPrefs.qualityCap(appContext))
+            .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, videoOff)
+            .build()
     }
 
     /** Switch between video and audio-only at the current position. */
@@ -119,7 +150,11 @@ object PlayerHolder {
         val n = _now.value ?: return
         val p = exo ?: return
         if (n.audioOnly == audioOnly) { if (!auto) _now.value = n.copy(autoAudio = false); return }
-        if (n.detail.item.isLive) return // live HLS carries both; nothing to switch
+        if (n.hls) {
+            applyTracks(p, videoOff = audioOnly)
+            _now.value = n.copy(audioOnly = audioOnly, autoAudio = auto && audioOnly)
+            return
+        }
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
         val source = buildSource(n.detail, audioOnly) ?: return
@@ -129,11 +164,12 @@ object PlayerHolder {
         p.playWhenReady = wasPlaying
     }
 
-    /** New quality cap: reload the video track at the current position. */
+    /** New quality cap: HLS adapts in place; a progressive file is reloaded at the current position. */
     fun reloadForQuality() {
         val n = _now.value ?: return
-        if (n.audioOnly || n.detail.item.isLive) return
         val p = exo ?: return
+        if (n.hls) { applyTracks(p, videoOff = n.audioOnly); return }
+        if (n.audioOnly) return
         val pos = p.currentPosition
         val source = buildSource(n.detail, false) ?: return
         _now.value = n.copy(quality = source.second?.label)
@@ -169,12 +205,25 @@ object PlayerHolder {
         controllerFuture = MediaController.Builder(appContext, token).buildAsync()
     }
 
-    private fun buildSource(d: VideoDetail, audioOnly: Boolean): Pair<MediaSource, VideoTrack?>? {
+    /**
+     * Don't retry HTTP 4xx (a 403 never heals by retrying; the default policy waits ~10 s on it). The error goes
+     * straight to [recover], which fetches fresh URLs and then falls back to HLS.
+     */
+    private object FailFastOn4xx : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val e = info.exception
+            if (e is HttpDataSource.InvalidResponseCodeException && e.responseCode in 400..499) return C.TIME_UNSET
+            return super.getRetryDelayMsFor(info)
+        }
+    }
+
+    private fun buildSource(d: VideoDetail, audioOnly: Boolean, useHls: Boolean = false): Pair<MediaSource, VideoTrack?>? {
         val item = mediaItem(d)
-        val progressive = ProgressiveMediaSource.Factory(dataSource)
-        if (d.item.isLive || (d.video.isEmpty() && d.audio.isEmpty())) {
+        val progressive = ProgressiveMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
+        if (d.item.isLive || (d.video.isEmpty() && d.audio.isEmpty()) || (useHls && d.hlsUrl != null)) {
             val hls = d.hlsUrl ?: return null
-            return HlsMediaSource.Factory(dataSource).createMediaSource(item.buildUpon().setUri(hls).build()) to null
+            return HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
+                .createMediaSource(item.buildUpon().setUri(hls).build()) to null
         }
         val audio = d.audio.firstOrNull { it.mimeType == "audio/mp4" } ?: d.audio.firstOrNull()
         if (audioOnly) {
@@ -201,16 +250,34 @@ object PlayerHolder {
         )
         .build()
 
-    /** Stream URLs expire after some hours: on an HTTP error fetch fresh URLs once and continue. */
+    /**
+     * Playback HTTP error (expired URL; progressive files also get an occasional 403 on the first try):
+     * 1st time fetch fresh URLs and replay; 2nd time switch HLS <-> progressive files; then give up and show the
+     * error on the player.
+     */
+    private var recoverStage = 0
+
     private fun recover(error: PlaybackException) {
         val n = _now.value ?: return
         val url = n.detail.item.url
-        if (retriedUrl == url) return
-        retriedUrl = url
         val pos = exo?.currentPosition ?: 0
-        scope.launch {
-            runCatching { VideoRepository.detail(url) }.onSuccess { fresh ->
-                if (_now.value?.detail?.item?.url == url) play(appContext, fresh, n.audioOnly, pos)
+        val failed = (error.cause as? HttpDataSource.InvalidResponseCodeException)
+        android.util.Log.w("Nontoon", "playback error stage=$recoverStage hls=${n.hls} http=${failed?.responseCode}")
+        when (recoverStage) {
+            0 -> {
+                recoverStage = 1
+                scope.launch {
+                    runCatching { VideoRepository.detail(url, fresh = true) }.onSuccess { fresh ->
+                        if (_now.value?.detail?.item?.url == url) play(appContext, fresh, n.audioOnly, pos, useHls = n.hls)
+                    }
+                }
+            }
+            1 -> {
+                // Same kind of source failed twice: try the other kind (HLS <-> progressive files)
+                recoverStage = 2
+                val d = _now.value?.detail ?: return
+                if (n.hls && (d.video.isNotEmpty() || d.audio.isNotEmpty())) play(appContext, d, n.audioOnly, pos, useHls = false)
+                else if (!n.hls && d.hlsUrl != null) play(appContext, d, n.audioOnly, pos, useHls = true)
             }
         }
     }

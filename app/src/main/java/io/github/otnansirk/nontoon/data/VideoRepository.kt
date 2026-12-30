@@ -1,6 +1,8 @@
 package io.github.otnansirk.nontoon.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.ServiceList
@@ -29,25 +31,71 @@ import java.net.UnknownHostException
 object VideoRepository {
     private val yt get() = ServiceList.YouTube
 
-    suspend fun search(query: String): VideoPage = io {
-        val qh = yt.searchQHFactory.fromQuery(query, listOf(videosFilter()), emptyList())
-        val info = SearchInfo.getInfo(yt, qh)
-        VideoPage(info.relatedItems.toVideoItems(), info.nextPage?.let { PageToken(query, it) })
+    /** [live] = only streams that are live now (the site's "Live" search feature). */
+    suspend fun search(query: String, live: Boolean = false): VideoPage = io {
+        val info = SearchInfo.getInfo(yt, handler(query, live))
+        VideoPage(info.relatedItems.toVideoItems(), info.nextPage?.let { PageToken(query, it, live) })
     }
 
     suspend fun searchMore(token: PageToken): VideoPage = io {
-        val qh = yt.searchQHFactory.fromQuery(token.query, listOf(videosFilter()), emptyList())
-        val page = SearchInfo.getMoreItems(yt, qh, token.page)
-        VideoPage(page.items.toVideoItems(), page.nextPage?.takeIf { page.hasNextPage() }?.let { PageToken(token.query, it) })
+        val page = SearchInfo.getMoreItems(yt, handler(token.query, token.live), token.page)
+        VideoPage(
+            page.items.toVideoItems(),
+            page.nextPage?.takeIf { page.hasNextPage() }?.let { PageToken(token.query, it, token.live) }
+        )
     }
+
+    private fun handler(query: String, live: Boolean) =
+        yt.searchQHFactory.fromQuery(query, listOf(videosFilter()), if (live) listOf(liveFilter()) else emptyList())
 
     suspend fun suggestions(query: String): List<String> = io {
         if (query.isBlank()) emptyList() else yt.suggestionExtractor.suggestionList(query).take(8)
     }
 
-    suspend fun detail(url: String): VideoDetail = io { StreamInfo.getInfo(yt, url).toDetail() }
+    /**
+     * Stream info, kept in memory for [DETAIL_TTL_MS] (a few entries only) so reopening a video or rebuilding the
+     * feed is instant. Stream URLs stay valid for hours; the player re-fetches once if one expired anyway.
+     */
+    suspend fun detail(url: String, fresh: Boolean = false): VideoDetail {
+        val now = System.currentTimeMillis()
+        val job = synchronized(detailCache) {
+            if (!fresh) detailCache[url]?.takeIf { now - it.first < DETAIL_TTL_MS }?.let { return it.second }
+            // One request per video at a time: two parallel fetches of the same video make the site reject the
+            // stream URLs of the first one (HTTP 403), so a touch-down prefetch and the page share one request.
+            inFlight[url]?.takeIf { !fresh } ?: prefetchScope.async { StreamInfo.getInfo(yt, url).toDetail() }.also { d ->
+                inFlight[url] = d
+                d.invokeOnCompletion { synchronized(detailCache) { if (inFlight[url] === d) inFlight.remove(url) } }
+            }
+        }
+        val d = try {
+            job.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw map(e)
+        }
+        synchronized(detailCache) { detailCache[url] = System.currentTimeMillis() to d }
+        return d
+    }
+
+    /** Starts loading a video's info in the background (e.g. on touch-down), ignoring errors. */
+    fun prefetch(url: String) {
+        prefetchScope.launch { runCatching { detail(url) } }
+    }
+
+    private const val DETAIL_TTL_MS = 20 * 60 * 1000L
+    private val detailCache = object : LinkedHashMap<String, Pair<Long, VideoDetail>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, VideoDetail>>) = size > 12
+    }
+    private val inFlight = HashMap<String, kotlinx.coroutines.Deferred<VideoDetail>>()
+    private val prefetchScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     // --- mapping ---------------------------------------------------------------------------------------------
+
+    private fun liveFilter(): FilterItem =
+        yt.searchQHFactory.availableSortFilter.filterGroups
+            .flatMap { it.filterItems.toList() }
+            .first { it.name == "Live" }
 
     private fun videosFilter(): FilterItem =
         yt.searchQHFactory.availableContentFilter.filterGroups

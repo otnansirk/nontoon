@@ -94,7 +94,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                     }
                     ObsidianHairline()
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Label("Audio only first", "Make \"Audio only\" the main button on a video", Modifier.weight(1f))
+                        Label("Start as audio only", "Videos open as sound only (switch to video on the player)", Modifier.weight(1f))
                         ObsidianToggle(audioFirst, { audioFirst = it; PlayerPrefs.setAudioFirst(context, it) })
                     }
                 }

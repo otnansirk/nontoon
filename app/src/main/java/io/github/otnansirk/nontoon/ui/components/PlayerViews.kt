@@ -64,6 +64,9 @@ class PlayerUiState {
     var error by mutableStateOf<String?>(null)
     var position by mutableLongStateOf(0L)
     var duration by mutableLongStateOf(0L)
+    /** A video frame is on screen (until then the thumbnail stays visible instead of a black box). */
+    var hasFrame by mutableStateOf(false)
+    var videoHeight by mutableStateOf(0)
 }
 
 @Composable
@@ -76,10 +79,14 @@ fun rememberPlayerUiState(player: Player): PlayerUiState {
             state.duration = player.duration.coerceAtLeast(0)
             state.position = player.currentPosition
             state.error = player.playerError?.let { "Playback failed. Try again." }
+            state.videoHeight = player.videoSize.height
         }
         val l = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = sync()
+            override fun onRenderedFirstFrame() { state.hasFrame = true }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) { state.hasFrame = false }
         }
+        state.hasFrame = player.playbackState == Player.STATE_READY && player.videoSize.width > 0
         sync()
         player.addListener(l)
         onDispose { player.removeListener(l) }
@@ -98,7 +105,7 @@ fun rememberPlayerUiState(player: Player): PlayerUiState {
 /** The video surface (letterboxed). In audio-only it shows the thumbnail instead. */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoSurface(player: Player, now: NowPlaying, modifier: Modifier = Modifier, showAudioIcon: Boolean = true) {
+fun VideoSurface(player: Player, now: NowPlaying, modifier: Modifier = Modifier, showAudioIcon: Boolean = true, hasFrame: Boolean = true) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (now.audioOnly) {
             AsyncImage(
@@ -120,6 +127,11 @@ fun VideoSurface(player: Player, now: NowPlaying, modifier: Modifier = Modifier,
                 update = { it.player = player },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize()
+            )
+            if (!hasFrame) AsyncImage(
+                model = now.detail.item.thumbnailUrl, contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit
             )
         }
     }
@@ -162,7 +174,7 @@ fun PlayerBox(
                 if (controls) controls = false else touch()
             }
     ) {
-        VideoSurface(player, now, Modifier.fillMaxSize(), showAudioIcon = !controls)
+        VideoSurface(player, now, Modifier.fillMaxSize(), showAudioIcon = !controls, hasFrame = ui.hasFrame)
 
         if (ui.buffering && !controls) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Obsidian.Progress, strokeWidth = 3.dp)
@@ -217,7 +229,7 @@ fun PlayerBox(
                             modifier = Modifier.padding(start = 6.dp).weight(1f)
                         )
                         if (!now.audioOnly && !now.detail.item.isLive) {
-                            ObsidianTextAction(now.quality ?: "Auto", { touch(); qualityOpen = !qualityOpen })
+                            ObsidianTextAction(now.quality ?: ui.videoHeight.takeIf { it > 0 }?.let { "${it}p" } ?: "Auto", { touch(); qualityOpen = !qualityOpen })
                         }
                         if (!now.detail.item.isLive) {
                             IconAction(

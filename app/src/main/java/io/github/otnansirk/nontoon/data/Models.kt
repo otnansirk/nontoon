@@ -21,7 +21,11 @@ data class VideoPage(
 )
 
 /** Wraps the extractor's paging object without exposing it. */
-class PageToken internal constructor(internal val query: String, internal val page: org.schabi.newpipe.extractor.Page)
+class PageToken internal constructor(
+    internal val query: String,
+    internal val page: org.schabi.newpipe.extractor.Page,
+    internal val live: Boolean = false,
+)
 
 data class VideoTrack(
     val url: String,

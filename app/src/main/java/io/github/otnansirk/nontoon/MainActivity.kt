@@ -32,6 +32,7 @@ import io.github.otnansirk.nontoon.ui.Screen
 import io.github.otnansirk.nontoon.ui.components.MiniPlayer
 import io.github.otnansirk.nontoon.ui.components.PlayerBox
 import io.github.otnansirk.nontoon.ui.screens.HomeScreen
+import io.github.otnansirk.nontoon.ui.screens.HistoryScreen
 import io.github.otnansirk.nontoon.ui.screens.SearchScreen
 import io.github.otnansirk.nontoon.ui.screens.SettingsScreen
 import io.github.otnansirk.nontoon.ui.screens.VideoScreen
@@ -76,7 +77,6 @@ private fun NontoonRoot(app: NontoonApp) {
     SystemBars(hidden = fullscreen)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Obsidian.Background)) {
-        val wide = maxWidth >= 720.dp
         val playing = now
         if (fullscreen && playing != null) {
             PlayerBox(playing, fullscreen = true, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize().background(Color.Black))
@@ -88,10 +88,13 @@ private fun NontoonRoot(app: NontoonApp) {
                     Screen.Home -> HomeScreen(
                         history = app.history,
                         feed = app.feed,
+                        feeds = app.feeds,
                         onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
+                        onHistory = { nav.open(Screen.History) },
                         onSettings = { nav.open(Screen.Settings) },
                     )
+                    Screen.History -> HistoryScreen(app.history, onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
                     Screen.Settings -> SettingsScreen(history = app.history, onBack = nav::back)
                     is Screen.Search -> SearchScreen(
                         initialQuery = s.query,
@@ -111,7 +114,6 @@ private fun NontoonRoot(app: NontoonApp) {
                             val start = if (saved > 10_000 && (durMs <= 0 || saved < durMs - 30_000)) saved else 0L
                             PlayerHolder.play(context, detail, audioOnly, start)
                             scope.launch { app.history.addWatched(detail.item) }
-                            if (wide && !audioOnly) fullscreen = true
                         },
                         now = now,
                         onFullscreen = { fullscreen = it },

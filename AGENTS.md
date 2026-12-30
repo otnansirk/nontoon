@@ -29,7 +29,10 @@ where the plan lives (`docs/PLAN.md`).
 | Licence | **GPL-3.0** (required: the extractor is GPL-3.0) |
 | Updates | In-app update check against **GitHub Releases of this repo**; weekly GitHub Action pulls the newest extractor |
 | Features v1 | Search, "For you" home, player, audio-only, history (+ optional SponsorBlock). Local subscriptions = later |
-| Home (2026-12-30) | Trending no longer exists on the site. Home = **"For you"** built on the device from related videos of the last watched videos. Empty history → empty feed with only the text "Try searching to get started" / "Start watching videos to help us build a feed of videos that you'll love." No quick-search chips. |
+| Home (2026-12-30) | Trending no longer exists on the site. Layout (owner, 2026-12-30): logo top-left, Search / History / Settings icons top-right; below it a row of fully rounded **glass pills** ("+", Home, Music, Live, Podcast, custom feeds) floating over the grid. **Home** = "For you" built on the device from related videos of the last watched videos (empty history → only the text "Try searching to get started" / "Start watching videos to help us build a feed of videos that you'll love."). Other pills are saved searches (`data/FeedStore.kt`; Live uses the site's "Live" filter); "+" adds one, long-press removes one. |
+| Logo | A silver ring with a play mark + "Nontoon" (`ui/components/Logo.kt`). Never a rounded-rectangle play logo (too close to YouTube's). |
+| Video page | Playback starts automatically when the page opens (no Play button under the video); "Start as audio only" setting opens videos as sound. |
+| Streams | **HLS first** (segmented + adaptive: starts in ~2 s, fast resume deep into long videos; audio-only = video track off, no reload). Progressive files are the fallback (they sometimes return 403 on the first try). |
 | History storage | Small JSON file in app storage (`data/HistoryStore.kt`), not Room (keeps the app light) |
 | UI language | English for now |
 

@@ -20,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +80,7 @@ fun Thumbnail(item: VideoItem, modifier: Modifier = Modifier, progress: Float = 
 fun VideoCard(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float = 0f) {
     Column(
         modifier
+            .prefetchOnTouch(item.url)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(6.dp),
@@ -101,6 +105,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifie
 fun VideoRow(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
+            .prefetchOnTouch(item.url)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
@@ -163,3 +168,11 @@ fun NontoonError.userText(): Pair<String, String> = when (this) {
 }
 
 fun Throwable.asNontoon(): NontoonError = this as? NontoonError ?: NontoonError.Broken(this)
+
+/** Starts loading the video's stream info the moment a finger touches the card (saves ~0.1–0.3 s per open). */
+private fun Modifier.prefetchOnTouch(url: String): Modifier = pointerInput(url) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        io.github.otnansirk.nontoon.data.VideoRepository.prefetch(url)
+    }
+}

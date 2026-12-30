@@ -1,10 +1,8 @@
 package io.github.otnansirk.nontoon.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,19 +11,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,92 +36,128 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.otnansirk.nontoon.data.Feed
 import io.github.otnansirk.nontoon.data.FeedRepository
+import io.github.otnansirk.nontoon.data.FeedStore
 import io.github.otnansirk.nontoon.data.HistoryStore
 import io.github.otnansirk.nontoon.data.NontoonError
+import io.github.otnansirk.nontoon.data.PageToken
 import io.github.otnansirk.nontoon.data.VideoItem
+import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.ui.Icons
+import io.github.otnansirk.nontoon.ui.components.GlassPill
 import io.github.otnansirk.nontoon.ui.components.IconAction
 import io.github.otnansirk.nontoon.ui.components.MessageState
-import io.github.otnansirk.nontoon.ui.components.ObsidianSegment
-import io.github.otnansirk.nontoon.ui.components.ObsidianSegmentedRow
+import io.github.otnansirk.nontoon.ui.components.NontoonLogo
 import io.github.otnansirk.nontoon.ui.components.ObsidianTextAction
+import io.github.otnansirk.nontoon.ui.components.ObsidianToggle
 import io.github.otnansirk.nontoon.ui.components.VideoCard
 import io.github.otnansirk.nontoon.ui.components.asNontoon
 import io.github.otnansirk.nontoon.ui.components.userText
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import io.github.otnansirk.nontoon.update.UpdateChecker
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class HomeTab { FOR_YOU, HISTORY }
+private const val HOME = "home"
+private val TOP_BAR = 56.dp
+private val PILL_ROW = 60.dp
+private val HEADER = TOP_BAR + PILL_ROW
 
+/**
+ * Home: logo + actions on top, a row of glass feed shortcuts ("+", Home, Music, Live, Podcast, custom feeds)
+ * floating over the video grid. Home = "For you" (built on the device); other feeds are saved searches.
+ */
 @Composable
 fun HomeScreen(
     history: HistoryStore,
     feed: FeedRepository,
+    feeds: FeedStore,
     onSearch: () -> Unit,
     onOpen: (VideoItem) -> Unit,
+    onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(HomeTab.FOR_YOU) }
-    Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            val wide = maxWidth >= 600.dp
-            val tabs = @Composable { m: Modifier ->
-                ObsidianSegmentedRow(m) {
-                    ObsidianSegment("For you", tab == HomeTab.FOR_YOU) { tab = HomeTab.FOR_YOU }
-                    ObsidianSegment("History", tab == HomeTab.HISTORY) { tab = HomeTab.HISTORY }
+    val list by feeds.feeds.collectAsState()
+    var selected by rememberSaveable { mutableStateOf(HOME) }
+    var adding by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf<String?>(null) } // feed showing its remove mark after a long press
+    LaunchedEffect(armed) { if (armed != null) { delay(4_000); armed = null } }
+    if (selected != HOME && list.none { it.id == selected }) selected = HOME
+
+    Box(Modifier.fillMaxSize()) {
+        val current = list.firstOrNull { it.id == selected }
+        if (current == null) ForYou(history, feed, onOpen)
+        else QueryFeed(current, onOpen)
+
+        Column(
+            Modifier.fillMaxWidth().background(
+                Brush.verticalGradient(
+                    0f to Obsidian.Background, 0.55f to Obsidian.Background.copy(alpha = 0.9f),
+                    1f to Obsidian.Background.copy(alpha = 0f)
+                )
+            )
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(TOP_BAR).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NontoonLogo()
+                Box(Modifier.weight(1f))
+                UpdateHint(onSettings)
+                IconAction(Icons.Search, "Search", onSearch)
+                IconAction(Icons.History, "History", onHistory)
+                IconAction(Icons.Settings, "Settings", onSettings)
+            }
+            LazyRow(
+                Modifier.fillMaxWidth().height(PILL_ROW),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "+") { GlassPill(null, false, { adding = true }, icon = Icons.Plus) }
+                item(key = HOME) { GlassPill("Home", selected == HOME, { selected = HOME; armed = null }) }
+                items(list, key = { it.id }) { f ->
+                    val isArmed = armed == f.id
+                    GlassPill(
+                        label = f.title,
+                        selected = selected == f.id && !isArmed,
+                        onClick = {
+                            if (isArmed) { feeds.remove(f.id); armed = null } else { selected = f.id; armed = null }
+                        },
+                        onLongClick = { armed = f.id },
+                        trailing = if (isArmed) Icons.Close else null,
+                    )
                 }
             }
-            if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SearchBox(onSearch, Modifier.weight(1f))
-                    tabs(Modifier.width(260.dp))
-                    UpdateHint(onSettings)
-                    IconAction(Icons.Settings, "Settings", onSettings, tint = Obsidian.TextMuted)
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SearchBox(onSearch, Modifier.weight(1f))
-                        UpdateHint(onSettings)
-                        IconAction(Icons.Settings, "Settings", onSettings, tint = Obsidian.TextMuted)
-                    }
-                    tabs(Modifier.fillMaxWidth())
-                }
-            }
-        }
-        when (tab) {
-            HomeTab.FOR_YOU -> ForYou(history, feed, onOpen)
-            HomeTab.HISTORY -> HistoryTab(history, onOpen)
         }
     }
+
+    if (adding) AddFeedDialog(
+        onDismiss = { adding = false },
+        onAdd = { query, live ->
+            adding = false
+            feeds.add(query, query, live)?.let { selected = it.id }
+        }
+    )
 }
 
-/** Quiet "Update" text next to the settings button, only when a newer release exists. */
+/** Quiet "Update" text, only when a newer release exists. */
 @Composable
 private fun UpdateHint(onSettings: () -> Unit) {
-    val update by io.github.otnansirk.nontoon.update.UpdateChecker.available.collectAsState()
+    val update by UpdateChecker.available.collectAsState()
     if (update != null) ObsidianTextAction("Update", onSettings)
-}
-
-/** Looks like a search field; opens the search screen. */
-@Composable
-private fun SearchBox(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Obsidian.Panel)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(Icons.Search, null, tint = Obsidian.TextMuted, modifier = Modifier.size(20.dp))
-        Text("Search", fontSize = 14.sp, color = Obsidian.TextDim)
-    }
 }
 
 @Composable
@@ -141,46 +179,121 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
     }
 
     LaunchedEffect(Unit) { if (items.isEmpty()) items = feed.cached() }
-    // Rebuild when something new was watched (and on first open)
     LaunchedEffect(newestWatched) { if (hasHistory) refresh() else items = emptyList() }
 
     when {
-        !hasHistory -> MessageState(
-            "Try searching to get started",
-            "Start watching videos to help us build a feed of videos that you'll love."
-        )
-        items.isEmpty() && loading -> Loading()
-        items.isEmpty() && error != null -> {
+        !hasHistory -> Padded {
+            MessageState("Try searching to get started", "Start watching videos to help us build a feed of videos that you'll love.")
+        }
+        items.isEmpty() && loading -> Padded { Loading() }
+        items.isEmpty() && error != null -> Padded {
             val (t, b) = error!!.userText()
             MessageState(t, b, "Try again", { refresh() })
         }
-        else -> VideoGrid(items, onOpen, header = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f))
+        else -> VideoGrid(items, onOpen, top = HEADER, footer = {
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
-                else IconAction(Icons.Refresh, "Refresh", { refresh() }, tint = Obsidian.TextMuted)
+                else ObsidianTextAction("Refresh feed", { refresh() })
+            }
+        })
+    }
+}
+
+/** Results of a saved search, kept in memory for a while so switching feeds is instant. */
+private object FeedResults {
+    class Entry(val items: List<VideoItem>, val next: PageToken?, val at: Long)
+    val map = HashMap<String, Entry>()
+    const val TTL_MS = 30 * 60 * 1000L
+}
+
+@Composable
+private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
+    val key = "${feed.query}|${feed.live}"
+    var items by remember(key) { mutableStateOf(FeedResults.map[key]?.items.orEmpty()) }
+    var next by remember(key) { mutableStateOf(FeedResults.map[key]?.next) }
+    var error by remember(key) { mutableStateOf<NontoonError?>(null) }
+    var loadingMore by remember(key) { mutableStateOf(false) }
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(key, attempt) {
+        val cached = FeedResults.map[key]
+        if (cached != null && System.currentTimeMillis() - cached.at < FeedResults.TTL_MS && attempt == 0) return@LaunchedEffect
+        error = null
+        runCatching { VideoRepository.search(feed.query, feed.live) }
+            .onSuccess {
+                items = it.items; next = it.next
+                FeedResults.map[key] = FeedResults.Entry(it.items, it.next, System.currentTimeMillis())
+            }
+            .onFailure { if (items.isEmpty()) error = it.asNontoon() }
+    }
+
+    when {
+        error != null -> Padded {
+            val (t, b) = error!!.userText()
+            MessageState(t, b, "Try again", { attempt++ })
+        }
+        items.isEmpty() -> Padded { Loading() }
+        else -> VideoGrid(items, onOpen, top = HEADER, onNearEnd = {
+            val token = next ?: return@VideoGrid
+            if (loadingMore) return@VideoGrid
+            loadingMore = true
+            scope.launch {
+                runCatching { VideoRepository.searchMore(token) }.onSuccess { page ->
+                    items = (items + page.items).distinctBy { it.url }; next = page.next
+                    FeedResults.map[key] = FeedResults.Entry(items, next, FeedResults.map[key]?.at ?: System.currentTimeMillis())
+                }
+                loadingMore = false
             }
         })
     }
 }
 
 @Composable
-private fun HistoryTab(history: HistoryStore, onOpen: (VideoItem) -> Unit) {
-    val watched by history.watched.collectAsState()
-    val scope = rememberCoroutineScope()
-    if (watched.isEmpty()) {
-        MessageState("No history yet", "Videos you watch appear here. History stays on this device.")
-        return
-    }
-    val progress = watched.associate { e ->
-        e.item.url to if (e.item.durationSec > 0) e.positionMs / 1000f / e.item.durationSec else 0f
-    }
-    VideoGrid(watched.map { it.item }, onOpen, progress = progress, header = {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f))
-            ObsidianTextAction("Clear all", { scope.launch { history.clearWatched() } })
+private fun Padded(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(top = HEADER)) { content() }
+}
+
+@Composable
+private fun AddFeedDialog(onDismiss: () -> Unit, onAdd: (String, Boolean) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var live by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Obsidian.Panel).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("New feed", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text)
+            Box(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(Obsidian.Track).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (text.isEmpty()) Text("Keyword, e.g. jazz, F1, cooking", fontSize = 14.sp, color = Obsidian.TextDim)
+                BasicTextField(
+                    value = text, onValueChange = { text = it.take(40) }, singleLine = true,
+                    textStyle = TextStyle(fontSize = 15.sp, color = Obsidian.Text),
+                    cursorBrush = SolidColor(Obsidian.Selected),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onAdd(text, live) }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Live only", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
+                    Text("Show streams that are live now", fontSize = 12.sp, color = Obsidian.TextMuted)
+                }
+                ObsidianToggle(live, { live = it })
+            }
+            Text("Long-press a feed to remove it.", fontSize = 12.sp, color = Obsidian.TextDim)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ObsidianTextAction("Cancel", onDismiss)
+                ObsidianTextAction("Add", { if (text.isNotBlank()) onAdd(text, live) })
+            }
         }
-    })
+    }
 }
 
 @Composable
@@ -188,13 +301,14 @@ fun VideoGrid(
     items: List<VideoItem>,
     onOpen: (VideoItem) -> Unit,
     progress: Map<String, Float> = emptyMap(),
+    top: Dp = 0.dp,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     onNearEnd: (() -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 240.dp),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = top, bottom = 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }

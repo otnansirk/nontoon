@@ -92,6 +92,16 @@ the current video at once), "Audio only first" (swaps the main button on the vid
 history with a second tap instead of a dialog, Updates row, About (version, source link, GPL-3.0 note, credits,
 `api.pipepipe.dev` disclosure, "not affiliated").
 
+### Phase 4b: Home + playback rework ☑ (2026-12-30, owner feedback; checked on phone + emulated HU)
+1. Home: logo left, Search / History / Settings right; glass pill row "+", Home, Music, Live, Podcast + custom
+   feeds (`data/FeedStore.kt`, `ui/components/Glass.kt`). History moved to its own screen.
+2. Video page autoplays; thumbnail stays until the first frame (no black box); Play/Audio buttons removed.
+3. Speed (measured on the phone): stream info ~0.6 s. Before: the default ExoPlayer start buffer (2.5 s), a manual
+   tap, a 403 on the first progressive URL that ExoPlayer retried for ~10 s, and ~4 s to open a long progressive
+   file at a resume point. Now: HLS first (tap → picture ≈ 2 s, resume ≈ 1.8 s), 0.7 s start buffer, no retries on
+   HTTP 4xx (refetch, then switch HLS ↔ progressive), stream info cached 20 min, deduplicated, and prefetched on
+   touch-down.
+
 ### Phase 5: release + updates ◐ (code done; waiting for the signing key + first tag)
 1. GitHub Action `release.yml`: on `v*` tag build a signed release APK (keystore from repo secrets), create a
    GitHub Release with the APK.

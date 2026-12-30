@@ -10,6 +10,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.otnansirk.nontoon.data.Extractor
 import io.github.otnansirk.nontoon.data.FeedRepository
+import io.github.otnansirk.nontoon.data.FeedStore
 import io.github.otnansirk.nontoon.data.HistoryStore
 import io.github.otnansirk.nontoon.player.PlayerHolder
 import io.github.otnansirk.nontoon.update.UpdateChecker
@@ -22,12 +23,14 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     lateinit var history: HistoryStore private set
     lateinit var feed: FeedRepository private set
+    lateinit var feeds: FeedStore private set
 
     override fun onCreate() {
         super.onCreate()
         Extractor.init()
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
+        feeds = FeedStore(this)
         appScope.launch { history.load() }
         appScope.launch { runCatching { UpdateChecker.checkDaily(this@NontoonApp) } }
         PlayerHolder.onPosition = { url, pos -> appScope.launch { history.setPosition(url, pos) } }

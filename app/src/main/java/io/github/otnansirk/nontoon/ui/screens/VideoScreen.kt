@@ -3,6 +3,7 @@ package io.github.otnansirk.nontoon.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +47,9 @@ import io.github.otnansirk.nontoon.ui.Format
 import io.github.otnansirk.nontoon.ui.Icons
 import io.github.otnansirk.nontoon.ui.components.IconAction
 import io.github.otnansirk.nontoon.player.NowPlaying
+import io.github.otnansirk.nontoon.player.PlayerHolder
+import io.github.otnansirk.nontoon.player.PlayerPrefs
+import androidx.compose.ui.platform.LocalContext
 import io.github.otnansirk.nontoon.ui.components.MessageState
 import io.github.otnansirk.nontoon.ui.components.PlayerBox
 import io.github.otnansirk.nontoon.ui.components.Thumbnail
@@ -54,7 +59,8 @@ import io.github.otnansirk.nontoon.ui.components.userText
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
 
 /**
- * Video page: big thumbnail with Play / Audio only, title and meta, related videos beside (wide) or below (narrow).
+ * Video page: starts playing as soon as the stream info is in; player on top, title and meta, related videos
+ * beside (wide) or below (narrow).
  * When this video is the one loaded in the player, the thumbnail is replaced by the player.
  */
 @Composable
@@ -70,12 +76,23 @@ fun VideoScreen(
     var error by remember(item.url) { mutableStateOf<NontoonError?>(null) }
     var attempt by remember(item.url) { mutableStateOf(0) }
 
+    val audioFirst = PlayerPrefs.audioFirst(LocalContext.current)
+    var autoplayed by remember(item.url) { mutableStateOf(false) }
+
     LaunchedEffect(item.url, attempt) {
         error = null
         runCatching { VideoRepository.detail(item.url) }
-            .onSuccess { detail = it }
+            .onSuccess { d ->
+                detail = d
+                // Play right away (like the site), unless this video is already the one in the player
+                if (!autoplayed && PlayerHolder.now.value?.detail?.item?.url != item.url) {
+                    autoplayed = true
+                    onPlay(d, audioFirst || (d.video.isEmpty() && d.hlsUrl == null))
+                }
+            }
             .onFailure { error = it.asNontoon() }
     }
+    val play: (VideoDetail) -> Unit = { d -> onPlay(d, audioFirst || (d.video.isEmpty() && d.hlsUrl == null)) }
 
     val shown = detail?.item ?: item
     val related = detail?.related.orEmpty()
@@ -89,7 +106,7 @@ fun VideoScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconAction(Icons.Back, "Back", onBack)
-                    Main(shown, detail, error, onPlay, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen)
+                    Main(shown, detail, error, play, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen)
                 }
                 LazyColumn(
                     Modifier.weight(0.4f).fillMaxHeight(),
@@ -99,7 +116,7 @@ fun VideoScreen(
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 item { IconAction(Icons.Back, "Back", onBack) }
-                item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Main(shown, detail, error, onPlay, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen) } }
+                item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Main(shown, detail, error, play, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen) } }
                 relatedItems(related, detail == null && error == null, onOpen)
             }
         }
@@ -111,7 +128,7 @@ private fun Main(
     item: VideoItem,
     detail: VideoDetail?,
     error: NontoonError?,
-    onPlay: (VideoDetail, Boolean) -> Unit,
+    onPlay: (VideoDetail) -> Unit,
     onRetry: () -> Unit,
     now: NowPlaying?,
     onFullscreen: (Boolean) -> Unit,
@@ -120,7 +137,21 @@ private fun Main(
         PlayerBox(now, fullscreen = false, onFullscreen = onFullscreen,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)))
     } else {
-        Thumbnail(item, Modifier.fillMaxWidth())
+        // Before playback starts: thumbnail with a spinner while loading, or a play mark if it didn't start
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = detail != null) { detail?.let(onPlay) },
+            contentAlignment = Alignment.Center
+        ) {
+            Thumbnail(item, Modifier.fillMaxSize())
+            if (error == null) Box(
+                Modifier.size(64.dp).clip(CircleShape).background(Obsidian.Background.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (detail == null) CircularProgressIndicator(Modifier.size(30.dp), color = Obsidian.Text, strokeWidth = 3.dp)
+                else Icon(Icons.Play, "Play", tint = Obsidian.Text, modifier = Modifier.size(30.dp))
+            }
+        }
     }
     Text(item.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, lineHeight = 22.sp)
     Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted)
@@ -129,19 +160,8 @@ private fun Main(
             val (t, b) = error.userText()
             Column(Modifier.fillMaxWidth().height(160.dp)) { MessageState(t, b, "Try again", onRetry) }
         }
-        now != null -> Unit // playing: controls live on the player
-        detail == null -> Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(24.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
-        }
+        detail == null -> Unit
         else -> {
-            val canVideo = detail.video.isNotEmpty() || detail.hlsUrl != null
-            val canAudio = detail.audio.isNotEmpty() || detail.hlsUrl != null
-            val audioFirst = io.github.otnansirk.nontoon.player.PlayerPrefs.audioFirst(androidx.compose.ui.platform.LocalContext.current)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (audioFirst && canAudio) PlayButton(Icons.Headphones, "Audio only", primary = true, Modifier.weight(1f)) { onPlay(detail, true) }
-                if (canVideo) PlayButton(Icons.Play, "Play", primary = !audioFirst || !canAudio, Modifier.weight(1f)) { onPlay(detail, false) }
-                if (!audioFirst && canAudio) PlayButton(Icons.Headphones, "Audio only", primary = false, Modifier.weight(1f)) { onPlay(detail, true) }
-            }
             if (detail.description.isNotBlank()) {
                 Text(
                     detail.description.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim(),
@@ -149,23 +169,6 @@ private fun Main(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PlayButton(icon: ImageVector, label: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val fg = if (primary) Obsidian.Background else Obsidian.Text
-    Row(
-        modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (primary) Obsidian.Selected else Obsidian.Track)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
