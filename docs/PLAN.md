@@ -42,13 +42,24 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
 5. ☑ Placeholder home builds (debug APK ~23 MB, unminified). Placeholder launcher icon.
 6. ☑ CI: `release.yml` (tag → signed APK → GitHub Release), `extractor-bump.yml` (weekly PR).
 
-### Phase 1: data layer ☐
-1. `Downloader` implementation on OkHttp (the extractor needs one; see how PipePipeClient implements
-   `DownloaderImpl`). Init the extractor once in `Application`.
-2. Repository: `search(query, page)`, `suggestions(query)`, `trending(region)`, `streamInfo(url)` returning our own
-   small data classes (title, channel, duration, thumbnail, views, upload date, stream URLs).
-3. Errors mapped to a few cases (offline, unavailable/age-restricted, extractor broken → "update the app").
-4. Unit tests for the mapping; one manual smoke test against the network.
+### Phase 1: data layer ☑ (2026-12-30)
+1. ☑ `data/OkHttpDownloader.kt` (plain JVM, incl. async + streaming for SABR); `data/Extractor.kt` init in
+   `NontoonApp` (locale/country from the device, default ID).
+2. ☑ `data/VideoRepository.kt`: `search`, `searchMore(PageToken)`, `suggestions`, `detail(url)` → our models in
+   `data/Models.kt` (`VideoItem`, `VideoPage`, `VideoDetail`, `VideoTrack`, `AudioTrack`). Progressive tracks only,
+   best first, MP4 preferred per height; `hlsUrl` for live.
+3. ☑ Errors → `NontoonError` (Offline, Unavailable(reason), Blocked, Broken).
+4. ☑ Tests: `ErrorMappingTest` (offline) and `RepositorySmokeTest` (live, `-Pnetwork=true`).
+
+**Findings (2026-12-30, from the live test):**
+- Search, paging, suggestions and stream info work **without WebView/PoToken** (default player client
+  `visionos`): 1080p..144p video-only + 5 audio tracks, HLS manifest present; stream URLs answer HTTP 206.
+- No local JavaScript decoder yet → the extractor uses **api.pipepipe.dev** (PipePipe's public decoder) for URL
+  signatures. Works; a local WebView decoder (port of PipePipeClient `WebViewJavaScriptDecoder`) is an option later
+  if that service goes away or for privacy.
+- **Trending no longer exists** on the site (the extractor only offers "Recommended Lives", which currently
+  fails). F2 must be replaced: see open questions.
+- JVM tests need `Utf8AliasProvider` (test-only) because the extractor asks for the charset name "UTF_8".
 
 ### Phase 2: screens ☐
 1. Home: tabs Trending | History; search bar on top.
@@ -75,6 +86,10 @@ Room DB, settings (DataStore), About with licences.
 SponsorBlock (F8), local subscriptions.
 
 ## Open questions (ask the owner)
+
+- **Home without Trending:** proposal = "For you" built locally from the watch history (related videos of the
+  last watched items, shuffled, de-duplicated), plus quick-search chips (e.g. music, news, podcast) when the history
+  is empty. No account needed.
 
 - App icon: simple monochrome mark in Obsidian style; who makes it?
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).

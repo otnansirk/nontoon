@@ -49,6 +49,8 @@ where the plan lives (`docs/PLAN.md`).
   "Videos", "Trending", "Channel" are fine.
 - Keep the GPL-3.0 `LICENSE` and credit PipePipeExtractor / NewPipeExtractor in the About screen and README.
 - No ads, no analytics, no crash reporting to third parties, no location. Watch history stays on the device.
+- Known third-party calls: the video site itself, and (until a local decoder exists) the extractor's fallback
+  signature decoder `api.pipepipe.dev`. Don't add others without the owner (SponsorBlock is opt-in).
 
 **HU-first UI**
 - Every screen must fit a **1024x600** landscape HU and still work on a phone (portrait).
@@ -125,6 +127,8 @@ PureSilver; secondary 12 sp MutedSilver. Monochrome vector icons drawn with Canv
   `.github/workflows/release.yml` builds the signed APK and creates a GitHub Release.
   Repo secrets: `NONTOON_KEYSTORE_B64`, `NONTOON_KEYSTORE_PASSWORD`, `NONTOON_KEY_ALIAS`, `NONTOON_KEY_PASSWORD`
   (a new Nontoon key, never the RioSense keystore).
+- **Tests:** `./gradlew :app:testDebugUnitTest` (offline); add `-Pnetwork=true` for the live extractor check
+  (`RepositorySmokeTest`). Run the live check after every extractor bump.
 - Debug builds use the id `io.github.otnansirk.nontoon.debug`, so they install next to a release build.
 
 ## 7. Where to find more

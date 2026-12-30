@@ -1,0 +1,125 @@
+package io.github.otnansirk.nontoon.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.AntiBotException
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.LiveNotStartException
+import org.schabi.newpipe.extractor.exceptions.PaidContentException
+import org.schabi.newpipe.extractor.exceptions.PrivateContentException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.search.filter.FilterItem
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+/**
+ * Everything the app asks the extractor. All calls are suspend + IO and throw only [NontoonError].
+ * Call [Extractor.init] once before use (done in NontoonApp).
+ */
+object VideoRepository {
+    private val yt get() = ServiceList.YouTube
+
+    suspend fun search(query: String): VideoPage = io {
+        val qh = yt.searchQHFactory.fromQuery(query, listOf(videosFilter()), emptyList())
+        val info = SearchInfo.getInfo(yt, qh)
+        VideoPage(info.relatedItems.toVideoItems(), info.nextPage?.let { PageToken(query, it) })
+    }
+
+    suspend fun searchMore(token: PageToken): VideoPage = io {
+        val qh = yt.searchQHFactory.fromQuery(token.query, listOf(videosFilter()), emptyList())
+        val page = SearchInfo.getMoreItems(yt, qh, token.page)
+        VideoPage(page.items.toVideoItems(), page.nextPage?.takeIf { page.hasNextPage() }?.let { PageToken(token.query, it) })
+    }
+
+    suspend fun suggestions(query: String): List<String> = io {
+        if (query.isBlank()) emptyList() else yt.suggestionExtractor.suggestionList(query).take(8)
+    }
+
+    suspend fun detail(url: String): VideoDetail = io { StreamInfo.getInfo(yt, url).toDetail() }
+
+    // --- mapping ---------------------------------------------------------------------------------------------
+
+    private fun videosFilter(): FilterItem =
+        yt.searchQHFactory.availableContentFilter.filterGroups
+            .flatMap { it.filterItems.toList() }
+            .first { it.name == "videos" }
+
+    private fun List<InfoItem>.toVideoItems(): List<VideoItem> =
+        filterIsInstance<StreamInfoItem>().map { it.toVideoItem() }
+
+    private fun StreamInfoItem.toVideoItem() = VideoItem(
+        url = url,
+        title = name.orEmpty(),
+        channel = uploaderName.orEmpty(),
+        channelUrl = uploaderUrl,
+        durationSec = duration,
+        thumbnailUrl = thumbnailUrl,
+        viewCount = viewCount,
+        uploaded = textualUploadDate,
+        isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
+    )
+
+    private fun StreamInfo.toDetail(): VideoDetail {
+        val live = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM
+        val progressiveVideo = (videoStreams.map { it to false } + videoOnlyStreams.map { it to true })
+            .filter { (s, _) -> s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && s.content.isNotEmpty() }
+            .map { (s, videoOnly) ->
+                VideoTrack(s.content, s.height.coerceAtLeast(0), s.resolution.orEmpty(), s.format?.mimeType, videoOnly)
+            }
+            // per height prefer MP4 (hardware decoders on old HUs) over WebM
+            .sortedWith(compareByDescending<VideoTrack> { it.height }.thenBy { if (it.mimeType == "video/mp4") 0 else 1 })
+            .distinctBy { it.height to it.videoOnly }
+        val progressiveAudio = audioStreams
+            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.content.isNotEmpty() }
+            .map { AudioTrack(it.content, it.averageBitrate, it.format?.mimeType) }
+            .sortedByDescending { it.bitrateKbps }
+        return VideoDetail(
+            item = VideoItem(
+                url = url, title = name.orEmpty(), channel = uploaderName.orEmpty(), channelUrl = uploaderUrl,
+                durationSec = duration, thumbnailUrl = thumbnailUrl, viewCount = viewCount,
+                uploaded = textualUploadDate, isLive = live,
+            ),
+            description = description?.content.orEmpty(),
+            likeCount = likeCount,
+            video = progressiveVideo,
+            audio = progressiveAudio,
+            hlsUrl = hlsUrl.takeIf { !it.isNullOrEmpty() },
+            related = relatedItems.orEmpty().toVideoItems(),
+        )
+    }
+
+    // --- errors ----------------------------------------------------------------------------------------------
+
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block()
+        } catch (e: Exception) {
+            throw map(e)
+        }
+    }
+
+    internal fun map(e: Throwable): NontoonError = when (e) {
+        is NontoonError -> e
+        is UnknownHostException, is SocketTimeoutException -> NontoonError.Offline(e)
+        is AntiBotException, is ReCaptchaException -> NontoonError.Blocked(e)
+        is AgeRestrictedContentException -> NontoonError.Unavailable(NontoonError.Reason.AGE_RESTRICTED, e)
+        is GeographicRestrictionException -> NontoonError.Unavailable(NontoonError.Reason.GEO_BLOCKED, e)
+        is PrivateContentException -> NontoonError.Unavailable(NontoonError.Reason.PRIVATE, e)
+        is PaidContentException -> NontoonError.Unavailable(NontoonError.Reason.PAID, e)
+        is LiveNotStartException -> NontoonError.Unavailable(NontoonError.Reason.LIVE_NOT_STARTED, e)
+        is ContentNotAvailableException -> NontoonError.Unavailable(NontoonError.Reason.OTHER, e)
+        is IOException -> NontoonError.Offline(e)
+        else -> e.cause?.takeIf { it !== e }?.let { c -> map(c).takeIf { it !is NontoonError.Broken } }
+            ?: NontoonError.Broken(e)
+    }
+}

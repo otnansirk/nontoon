@@ -55,6 +55,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true // android.util.Log etc. are no-ops in JVM tests
+    }
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }
@@ -78,4 +82,15 @@ dependencies {
     implementation(libs.media3.session)
 
     implementation(libs.pipepipe.extractor)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+}
+
+// Live extractor checks only when asked: ./gradlew :app:testDebugUnitTest -Pnetwork=true
+tasks.withType<Test>().configureEach {
+    systemProperty("nontoon.network", providers.gradleProperty("network").getOrElse("false"))
+    testLogging { showStandardStreams = true }
 }
