@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.NONTOON_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::No signing secrets: the release APK is unsigned"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "NONTOON_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          NONTOON_KEYSTORE_PASSWORD: ${{ secrets.NONTOON_KEYSTORE_PASSWORD }}
+          NONTOON_KEY_ALIAS: ${{ secrets.NONTOON_KEY_ALIAS }}
+          NONTOON_KEY_PASSWORD: ${{ secrets.NONTOON_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon
+          mkdir -p output
+          cp app/build/outputs/apk/release/*.apk "output/Nontoon-${GITHUB_REF_NAME}.apk"
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: output/*.apk
+          generate_release_notes: true

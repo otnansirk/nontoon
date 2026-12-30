@@ -32,15 +32,15 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
 
 ## Plan
 
-### Phase 0: repo skeleton ☐
-1. `LICENSE` (GPL-3.0), `README.md` (English: what, build, credits, no YouTube branding), `.gitignore`.
-2. Add the submodule: `git submodule add https://github.com/InfinityLoop1308/PipePipeExtractor extractor`
-   (the owner runs git commands; the agent prepares the files).
-3. Gradle: Kotlin DSL, version catalog, `app` module (minSdk 26, target/compile 35), Compose BOM, Media3,
-   OkHttp, Room, Coil (thumbnails, small disk cache). Include the extractor modules (check the extractor's own
-   `settings.gradle` for module names and its Java/Kotlin version).
-4. Obsidian theme + base components (segmented control, text action, hairline, card).
-5. Builds an empty app that shows "Nontoon" on the Obsidian background.
+### Phase 0: repo skeleton ☑ (2026-12-30)
+1. ☑ `LICENSE` (GPL-3.0), `README.md`, `.gitignore`, `build.sh`.
+2. ☑ `extractor/` cloned from upstream (pinned 8c063579); the owner registers it as a submodule.
+3. ☑ Gradle 9.5.1 / AGP 9.2.1 / Kotlin 2.3.21 / JDK 25 toolchain, version catalog, `app` module (minSdk 26,
+   compileSdk 37.1, target 36), Compose BOM, Media3; extractor via `includeBuild`. OkHttp/Room/Coil are added in
+   the phase that needs them.
+4. ☑ Obsidian theme + base components (`ui/theme/Obsidian.kt`, `ui/components/ObsidianControls.kt`).
+5. ☑ Placeholder home builds (debug APK ~23 MB, unminified). Placeholder launcher icon.
+6. ☑ CI: `release.yml` (tag → signed APK → GitHub Release), `extractor-bump.yml` (weekly PR).
 
 ### Phase 1: data layer ☐
 1. `Downloader` implementation on OkHttp (the extractor needs one; see how PipePipeClient implements

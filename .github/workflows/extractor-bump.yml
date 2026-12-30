@@ -1,0 +1,52 @@
+name: Extractor bump
+
+# Weekly: move the extractor submodule to the newest upstream commit. If the app still builds, open a PR;
+# the owner merges it and tags a release.
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Update submodule
+        id: bump
+        run: |
+          OLD=$(git -C extractor rev-parse --short HEAD)
+          git submodule update --remote extractor
+          NEW=$(git -C extractor rev-parse --short HEAD)
+          echo "old=$OLD" >> "$GITHUB_OUTPUT"
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+          [ "$OLD" != "$NEW" ] && echo "changed=true" >> "$GITHUB_OUTPUT" || echo "changed=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        if: steps.bump.outputs.changed == 'true'
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.bump.outputs.changed == 'true'
+
+      - name: Build
+        if: steps.bump.outputs.changed == 'true'
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Open PR
+        if: steps.bump.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: bot/extractor-bump
+          title: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
+          commit-message: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
+          body: "Automated weekly bump of the upstream PipePipeExtractor submodule. The debug build passed."

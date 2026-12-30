@@ -102,13 +102,30 @@ Colours (ARGB):
 Rules: no borders, no pill chips with coloured dots, no neon. Rounded corners 8–12 dp. Labels 12 sp Medium in
 PureSilver; secondary 12 sp MutedSilver. Monochrome vector icons drawn with Canvas/ImageVector (no icon fonts).
 
-## 6. Build (planned; fill in when the skeleton exists)
+## 6. Build
 
-- JDK 17, Android SDK 34/35, Gradle wrapper in the repo.
+**Toolchain (pinned to what upstream PipePipe uses):** Gradle 9.5.1 (wrapper), AGP 9.2.1, Kotlin 2.3.21,
+**JDK 25** (the extractor's toolchain is 25), compileSdk 37.1, targetSdk 36, minSdk 26. Versions live in
+`gradle/libs.versions.toml`. The app itself compiles at Java 17 with core-library desugaring.
+
 - First clone: `git clone --recurse-submodules https://github.com/otnansirk/nontoon.git`
-- Update the extractor: `git submodule update --remote extractor`, build, test, then commit the new pointer.
-- Release: push a `v*` tag → CI builds a signed APK and publishes a GitHub Release (signing key = repo secrets,
-  never committed).
+- `local.properties` (gitignored): `sdk.dir=<android sdk>`.
+- **Build:** `./build.sh` → `output/Nontoon-debug.apk` (`./build.sh release` for release).
+  `build.sh` uses `.tools/jdk` (JDK 25, gitignored) when present.
+- **Owner's Mac:** JDK 25 is in `.tools/jdk`; the Android SDK and Gradle cache are borrowed from the RioSense
+  folder (machine-local only, nothing from RioSense goes into the repo):
+  ```
+  GRADLE_USER_HOME=../App/.sdk/gradle-home ./build.sh
+  ```
+  (`local.properties` points at `../App/.sdk/android-sdk`, which has platform 37.)
+- **Extractor:** `includeBuild("extractor")` in `settings.gradle.kts`; Gradle substitutes
+  `com.github.InfinityLoop1308.PipePipeExtractor:extractor`. Update: `git submodule update --remote extractor`,
+  build, test, commit the new pointer. CI does this weekly (`.github/workflows/extractor-bump.yml`, opens a PR).
+- **Release:** bump `versionCode` + `versionName` in `app/build.gradle.kts`, owner pushes tag `v<versionName>` →
+  `.github/workflows/release.yml` builds the signed APK and creates a GitHub Release.
+  Repo secrets: `NONTOON_KEYSTORE_B64`, `NONTOON_KEYSTORE_PASSWORD`, `NONTOON_KEY_ALIAS`, `NONTOON_KEY_PASSWORD`
+  (a new Nontoon key, never the RioSense keystore).
+- Debug builds use the id `io.github.otnansirk.nontoon.debug`, so they install next to a release build.
 
 ## 7. Where to find more
 

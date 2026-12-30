@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Nontoon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian_bg</item>
+        <item name="android:statusBarColor">@color/obsidian_bg</item>
+        <item name="android:navigationBarColor">@color/obsidian_bg</item>
+    </style>
+    <color name="obsidian_bg">#FF050507</color>
+    <color name="ic_launcher_bg">#FF0E1016</color>
+</resources>
