@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ system splash icon: the logo 120dp wide in the 240dp icon area (same size/place as ui/components/Splash.kt) -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:width="240dp" android:height="240dp"><shape><solid android:color="@android:color/transparent" /></shape></item>
-    <item android:width="120dp" android:height="82dp" android:gravity="center" android:drawable="@drawable/logo_red" />
-</layer-list>
