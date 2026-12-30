@@ -71,6 +71,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
     var region by remember { mutableStateOf(Extractor.savedRegion(context)) }
     var regionOpen by remember { mutableStateOf(false) }
+    var autoUpdate by remember { mutableStateOf(UpdateChecker.autoCheck(context)) }
     var iconChoice by remember { mutableStateOf(AppIcon.choice(context)) }
     val watched by history.watched.collectAsState()
     val searches by history.searches.collectAsState()
@@ -174,7 +175,15 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                 }
 
                 Section("UPDATES")
-                ObsidianCard(Modifier.fillMaxWidth()) { UpdateRow() }
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label("Check automatically", "Once a day; a banner on Home when a new version is out", Modifier.weight(1f))
+                            ObsidianToggle(autoUpdate, { autoUpdate = it; UpdateChecker.setAutoCheck(context, it) })
+                        }
+                        UpdateRow()
+                    }
+                }
 
                 Section("ABOUT")
                 ObsidianCard(Modifier.fillMaxWidth()) {
@@ -318,7 +327,7 @@ private fun UpdateRow() {
                 "Downloading" + ((download as UpdateChecker.Download.Running).percent?.let { " $it%" } ?: "…")
             download is UpdateChecker.Download.Failed -> "Download failed. Try again."
             release != null -> "Version ${release.version} is available"
-            else -> status ?: "Checks once a day"
+            else -> status ?: "Check for a new version now"
         }
         Label(if (release != null) "Update available" else "App updates", sub, Modifier.weight(1f))
         when {

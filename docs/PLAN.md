@@ -140,6 +140,16 @@ white mark without its box, centred, drawn in Canvas; its infinity ring fills le
 (red for the red icons, white for the black ones) while pause/play stay put; fade out after ~1.2 s, once per
 process. Home is composed one frame after it.
 
+### Auto updates ☑ (2026-12-30)
+Settings → Updates → "Check automatically" (on by default, once a day at app start; manual "Check now" stays). A newer
+release shows a banner at the bottom of Home: Update (download + system installer) / Later (hidden for that version).
+CI: `extractor-bump.yml` also bumps versionCode + patch versionName, runs unit tests and the live check (reported
+in the PR, not blocking); merging the PR runs `auto-release.yml` (tag `v<versionName>` + `release.yml` via
+workflow_call, since a tag pushed by a workflow doesn't trigger other workflows). The bump also publishes a test APK
+as one rolling **pre-release `test-build`** (direct `Nontoon-test.apk`, no zip; debug id, signed with the release
+key so it updates in place; replaced on every bump, ignored by the update check because pre-releases are never
+"latest"); its link is in the PR.
+
 ### Later
 Local subscriptions, autoplay next, chapters, captions.
 

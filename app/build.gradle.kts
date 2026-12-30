@@ -40,6 +40,9 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            // CI test build of an extractor bump (rolling "test-build" pre-release): signed with the release key so
+            // each week's test APK installs over the last one. Local debug builds keep the debug key.
+            if (System.getenv("NONTOON_SIGN_DEBUG") == "1") signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

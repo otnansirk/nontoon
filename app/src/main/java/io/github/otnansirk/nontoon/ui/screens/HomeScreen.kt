@@ -66,6 +66,8 @@ import io.github.otnansirk.nontoon.ui.components.VideoCard
 import io.github.otnansirk.nontoon.ui.components.asNontoon
 import io.github.otnansirk.nontoon.ui.components.userText
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 import io.github.otnansirk.nontoon.update.UpdateChecker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,7 +117,6 @@ fun HomeScreen(
             ) {
                 NontoonLogo()
                 Box(Modifier.weight(1f))
-                UpdateHint(onSettings)
                 IconAction(Icons.Search, "Search", onSearch)
                 IconAction(Icons.History, "History", onHistory)
                 IconAction(Icons.Settings, "Settings", onSettings)
@@ -142,6 +143,10 @@ fun HomeScreen(
                 }
             }
         }
+
+        UpdateBanner(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp)
+        )
     }
 
     if (adding) AddFeedDialog(
@@ -153,11 +158,38 @@ fun HomeScreen(
     )
 }
 
-/** Quiet "Update" text, only when a newer release exists. */
+/**
+ * Bottom banner when a newer release exists: "Update" downloads it and opens the installer, "Later" hides it for
+ * this version (Settings → Updates still offers it). Never a dialog.
+ */
 @Composable
-private fun UpdateHint(onSettings: () -> Unit) {
-    val update by UpdateChecker.available.collectAsState()
-    if (update != null) ObsidianTextAction("Update", onSettings)
+private fun UpdateBanner(modifier: Modifier) {
+    val context = LocalContext.current
+    val release by UpdateChecker.available.collectAsState()
+    val dismissed by UpdateChecker.dismissed.collectAsState()
+    val download by UpdateChecker.download.collectAsState()
+    val r = release ?: return
+    if (r.version == dismissed) return
+    Row(
+        modifier.widthIn(max = 560.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp)).background(Obsidian.Panel)
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Nontoon ${r.version} is available", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
+            val sub = when (val d = download) {
+                is UpdateChecker.Download.Running -> "Downloading" + (d.percent?.let { " $it%" } ?: "…")
+                UpdateChecker.Download.Failed -> "Download failed. Try again."
+                else -> "Includes the latest fixes"
+            }
+            Text(sub, fontSize = 12.sp, color = Obsidian.TextMuted)
+        }
+        if (download !is UpdateChecker.Download.Running) {
+            ObsidianTextAction("Later", { UpdateChecker.dismiss(context, r.version) })
+            ObsidianTextAction("Update", { UpdateChecker.download(context, r) })
+        }
+    }
 }
 
 @Composable

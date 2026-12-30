@@ -23,8 +23,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Update check against this repo's GitHub Releases ("latest"). Quiet: the result only shows as a row in Settings and
- * a small "Update" action on Home. The APK is downloaded with DownloadManager and handed to the system installer.
+ * Update check against this repo's GitHub Releases ("latest"). Automatic check (setting, on by default) at most once a
+ * day when the app starts; a newer release shows a banner on Home (once per version, "Later" hides it) and a row in
+ * Settings. The APK is downloaded with DownloadManager and handed to the system installer.
  */
 object UpdateChecker {
     data class Release(val version: String, val apkUrl: String, val notes: String)
@@ -41,13 +42,29 @@ object UpdateChecker {
     val download: StateFlow<Download> = _download.asStateFlow()
 
     private const val PREFS = "update"
+    private val _dismissed = MutableStateFlow<String?>(null)
+    /** Version whose Home banner the user closed with "Later". */
+    val dismissed: StateFlow<String?> = _dismissed.asStateFlow()
+
+    fun autoCheck(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto", true)
+
+    fun setAutoCheck(context: Context, on: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("auto", on).apply()
+
+    /** Hides the Home banner for this version (Settings still shows it). */
+    fun dismiss(context: Context, version: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("dismissed", version).apply()
+        _dismissed.value = version
+    }
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     private val http by lazy { OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build() }
 
-    /** Automatic check, at most once a day; skipped in debug builds (their package id differs from releases). */
+    /** Automatic check, at most once a day, when enabled; skipped in debug builds (their package id differs from releases). */
     suspend fun checkDaily(context: Context) {
-        if (BuildConfig.DEBUG) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _dismissed.value = prefs.getString("dismissed", null)
+        if (BuildConfig.DEBUG || !autoCheck(context)) return
         val last = prefs.getLong("last_check", 0)
         if (System.currentTimeMillis() - last < DAY_MS) {
             // still show a release found earlier

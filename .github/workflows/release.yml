@@ -3,6 +3,12 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Called by auto-release.yml (a tag pushed by a workflow doesn't start other workflows)
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -10,9 +16,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           submodules: true
 
       - uses: actions/setup-java@v4
@@ -39,10 +48,11 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease --no-daemon
           mkdir -p output
-          cp app/build/outputs/apk/release/*.apk "output/Nontoon-${GITHUB_REF_NAME}.apk"
+          cp app/build/outputs/apk/release/*.apk "output/Nontoon-${TAG}.apk"
 
       - name: GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           files: output/*.apk
           generate_release_notes: true

@@ -1,7 +1,7 @@
 name: Extractor bump
 
-# Weekly: move the extractor submodule to the newest upstream commit. If the app still builds, open a PR;
-# the owner merges it and tags a release.
+# Weekly: move the extractor submodule to the newest upstream commit and bump the app's patch version. If the app
+# still builds and its tests pass, open a PR. Merging it releases automatically (auto-release.yml), owner 2026-12-30.
 on:
   schedule:
     - cron: "0 2 * * 1"
@@ -38,15 +38,73 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.bump.outputs.changed == 'true'
 
-      - name: Build
+      - name: Bump app version
+        id: version
         if: steps.bump.outputs.changed == 'true'
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          F=app/build.gradle.kts
+          CODE=$(sed -nE 's/^ *versionCode = ([0-9]+).*/\1/p' $F)
+          NAME=$(sed -nE 's/^ *versionName = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' $F)
+          NEW_NAME="${NAME%.*}.$(( ${NAME##*.} + 1 ))"
+          sed -i -E "s/^( *versionCode = )[0-9]+/\1$((CODE + 1))/; s/^( *versionName = \")[0-9.]+/\1$NEW_NAME/" $F
+          grep -nE "versionCode|versionName" $F
+          echo "name=$NEW_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Decode keystore (test APK is signed with the release key, so it updates in place)
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.NONTOON_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::No signing secrets: the test APK uses a throw-away debug key."; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "NONTOON_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "NONTOON_SIGN_DEBUG=1" >> "$GITHUB_ENV"
+
+      - name: Build + tests
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          NONTOON_KEYSTORE_PASSWORD: ${{ secrets.NONTOON_KEYSTORE_PASSWORD }}
+          NONTOON_KEY_ALIAS: ${{ secrets.NONTOON_KEY_ALIAS }}
+          NONTOON_KEY_PASSWORD: ${{ secrets.NONTOON_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
+          cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/Nontoon-test.apk"
+
+      # The site sometimes blocks datacenter IPs: a failure here doesn't stop the PR, it is reported in it
+      - name: Live extractor check
+        id: live
+        if: steps.bump.outputs.changed == 'true'
+        continue-on-error: true
+        run: ./gradlew :app:testDebugUnitTest -Pnetwork=true --tests '*RepositorySmokeTest*' --no-daemon
 
       - name: Open PR
+        id: pr
         if: steps.bump.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: bot/extractor-bump
-          title: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
-          commit-message: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}"
-          body: "Automated weekly bump of the upstream PipePipeExtractor submodule. The debug build passed."
+          title: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }} (v${{ steps.version.outputs.name }})"
+          commit-message: "chore: bump extractor ${{ steps.bump.outputs.old }} -> ${{ steps.bump.outputs.new }}, v${{ steps.version.outputs.name }}"
+          body: |
+            Automated weekly bump of the upstream PipePipeExtractor submodule, app version v${{ steps.version.outputs.name }}.
+            The debug build and the unit tests passed. Live extractor check (search + stream from GitHub's servers):
+            **${{ steps.live.outcome }}** (a failure can be the site blocking GitHub's IPs: test on a device before merging).
+
+            **Test APK** (debug build of this PR, installs next to the normal app, no zip):
+            https://github.com/${{ github.repository }}/releases/download/test-build/Nontoon-test.apk
+
+            **Merging this PR releases v${{ steps.version.outputs.name }} automatically** (tag + signed APK + GitHub Release);
+            installed apps then show the update banner.
+
+      # One rolling pre-release "test-build", replaced each time. Pre-releases never count as "latest", so the
+      # in-app update check ignores it.
+      - name: Publish test APK
+        if: steps.bump.outputs.changed == 'true' && steps.pr.outputs.pull-request-head-sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-build --cleanup-tag --yes || true
+          gh release create test-build "$RUNNER_TEMP/Nontoon-test.apk" --prerelease \
+            --target "${{ steps.pr.outputs.pull-request-head-sha }}" \
+            --title "Test build (extractor bump, v${{ steps.version.outputs.name }})" \
+            --notes "Debug build of PR #${{ steps.pr.outputs.pull-request-number }}. For testing before the merge; not an update. Installs next to the normal app (id ...nontoon.debug)."

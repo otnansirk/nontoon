@@ -27,7 +27,7 @@ where the plan lives (`docs/PLAN.md`).
 | Player | AndroidX **Media3 / ExoPlayer** |
 | Look | RioSense **Obsidian** style (dark matte, silver text, no borders); see section 5 |
 | Licence | **GPL-3.0** (required: the extractor is GPL-3.0) |
-| Updates | In-app update check against **GitHub Releases of this repo**; weekly GitHub Action pulls the newest extractor |
+| Updates | In-app update check against **GitHub Releases of this repo**: automatic once a day (setting "Check automatically", on by default) → a banner on Home (Update / Later, once per version, never a dialog); manual check stays in Settings. Weekly GitHub Action bumps the extractor **and the patch version** in a PR; **merging that PR releases automatically** (`auto-release.yml` tags + builds; owner 2026-12-30). An extractor fix only reaches users through a new app release. |
 | Features v1 | Search, "For you" home, player, audio-only, history (+ optional SponsorBlock). Local subscriptions = later |
 | Home (2026-12-30) | Trending no longer exists on the site. Layout (owner, 2026-12-30): logo top-left, Search / History / Settings icons top-right; below it a row of fully rounded **glass pills** ("+", Home, Music, Live, Podcast, custom feeds) floating over the grid. **Home** = "For you" built on the device from related videos of the last watched videos (empty history → only the text "Try searching to get started" / "Start watching videos to help us build a feed of videos that you'll love."). Other pills are saved searches (`data/FeedStore.kt`; Live uses the site's "Live" filter); "+" adds one, long-press removes one. |
 | Logo / app icon (owner, 2026-12-30) | Owner's infinity-with-pause/play mark in 4 variants: Black, Red, Black Obsidian, Red Obsidian (sources in `docs/icons/`, green screen; generated PNGs in `res/drawable-nodpi/`). Settings → Appearance → App icon: **Auto** (default: Black in dark mode, Red in light mode) or any variant. One `<activity-alias>` per icon (`ui/AppIcon.kt`), applied in `MainActivity.onStop`. The Home logo shows the chosen variant. |
@@ -137,7 +137,9 @@ PureSilver; secondary 12 sp MutedSilver. Monochrome vector icons drawn with Canv
   `com.github.InfinityLoop1308.PipePipeExtractor:extractor`. Update: `git submodule update --remote extractor`,
   build, test, commit the new pointer. CI does this weekly (`.github/workflows/extractor-bump.yml`, opens a PR).
 - **Release:** bump `versionCode` + `versionName` in `app/build.gradle.kts`, owner pushes tag `v<versionName>` →
-  `.github/workflows/release.yml` builds the signed APK and creates a GitHub Release.
+  `.github/workflows/release.yml` builds the signed APK and creates a GitHub Release. Extractor-bump PRs carry the
+  bump themselves and merging one tags + releases via `auto-release.yml` (the only time CI creates a tag).
+  The bump also replaces the rolling pre-release `test-build` (test APK linked from the PR); leave it alone.
   Repo secrets: `NONTOON_KEYSTORE_B64`, `NONTOON_KEYSTORE_PASSWORD`, `NONTOON_KEY_ALIAS`, `NONTOON_KEY_PASSWORD`
   (a new Nontoon key, never the RioSense keystore).
 - **Tests:** `./gradlew :app:testDebugUnitTest` (offline); add `-Pnetwork=true` for the live extractor check
