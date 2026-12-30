@@ -28,7 +28,10 @@ where the plan lives (`docs/PLAN.md`).
 | Look | RioSense **Obsidian** style (dark matte, silver text, no borders); see section 5 |
 | Licence | **GPL-3.0** (required: the extractor is GPL-3.0) |
 | Updates | In-app update check against **GitHub Releases of this repo**; weekly GitHub Action pulls the newest extractor |
-| Features v1 | Search, trending, player, audio-only, history (+ optional SponsorBlock). Local subscriptions = later |
+| Features v1 | Search, "For you" home, player, audio-only, history (+ optional SponsorBlock). Local subscriptions = later |
+| Home (2026-12-30) | Trending no longer exists on the site. Home = **"For you"** built on the device from related videos of the last watched videos. Empty history → empty feed with only the text "Try searching to get started" / "Start watching videos to help us build a feed of videos that you'll love." No quick-search chips. |
+| History storage | Small JSON file in app storage (`data/HistoryStore.kt`), not Room (keeps the app light) |
+| UI language | English for now |
 
 ## 3. Rules that must never be broken
 
@@ -106,7 +109,7 @@ PureSilver; secondary 12 sp MutedSilver. Monochrome vector icons drawn with Canv
 
 ## 6. Build
 
-**Toolchain (pinned to what upstream PipePipe uses):** Gradle 9.5.1 (wrapper), AGP 9.2.1, Kotlin 2.3.21,
+**Toolchain (pinned to what upstream PipePipe uses):** Gradle 9.5.1 (wrapper), AGP 9.2.1, Kotlin 2.5.0 (Coil 3.7 needs it),
 **JDK 25** (the extractor's toolchain is 25), compileSdk 37.1, targetSdk 36, minSdk 26. Versions live in
 `gradle/libs.versions.toml`. The app itself compiles at Java 17 with core-library desugaring.
 
