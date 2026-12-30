@@ -109,6 +109,7 @@ private fun NontoonRoot(app: NontoonApp) {
                     is Screen.Video -> VideoScreen(
                         item = s.item,
                         onBack = nav::back,
+                        onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
                         onPlay = { detail, audioOnly ->
                             val saved = app.history.positionOf(detail.item.url)

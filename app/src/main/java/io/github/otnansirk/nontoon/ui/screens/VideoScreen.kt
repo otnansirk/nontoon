@@ -67,6 +67,7 @@ import io.github.otnansirk.nontoon.ui.theme.Obsidian
 fun VideoScreen(
     item: VideoItem,
     onBack: () -> Unit,
+    onSearch: () -> Unit,
     onOpen: (VideoItem) -> Unit,
     onPlay: (VideoDetail, audioOnly: Boolean) -> Unit,
     now: NowPlaying?,
@@ -105,7 +106,7 @@ fun VideoScreen(
                     Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    IconAction(Icons.Back, "Back", onBack)
+                    TopRow(onBack, onSearch)
                     Main(shown, detail, error, play, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen)
                 }
                 LazyColumn(
@@ -115,7 +116,7 @@ fun VideoScreen(
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-                item { IconAction(Icons.Back, "Back", onBack) }
+                item { TopRow(onBack, onSearch) }
                 item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Main(shown, detail, error, play, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen) } }
                 relatedItems(related, detail == null && error == null, onOpen)
             }
@@ -160,15 +161,16 @@ private fun Main(
             val (t, b) = error.userText()
             Column(Modifier.fillMaxWidth().height(160.dp)) { MessageState(t, b, "Try again", onRetry) }
         }
-        detail == null -> Unit
-        else -> {
-            if (detail.description.isNotBlank()) {
-                Text(
-                    detail.description.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim(),
-                    fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp
-                )
-            }
-        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun TopRow(onBack: () -> Unit, onSearch: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(Icons.Back, "Back", onBack)
+        Box(Modifier.weight(1f))
+        IconAction(Icons.Search, "Search", onSearch)
     }
 }
 
