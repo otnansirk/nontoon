@@ -1,7 +1,6 @@
 package io.github.otnansirk.nontoon.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
+    var licences by remember { mutableStateOf(false) }
+    if (licences) { LicencesPage(onBack = { licences = false }); return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
@@ -117,23 +120,43 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     InfoRow("Version", BuildConfig.VERSION_NAME)
                     ObsidianHairline()
-                    LinkRow("Source code", "github.com/${BuildConfig.UPDATE_REPO}") {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${BuildConfig.UPDATE_REPO}")))
-                    }
-                    ObsidianHairline()
+                    LinkRow("Open-source licences") { licences = true }
+                }
+            }
+        }
+    }
+}
+
+/** Legal notices required by the GPL-3.0 (section 5d) and the credits, one tap away from About. */
+@Composable
+private fun LicencesPage(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.Back, "Back", onBack)
+            Text("Open-source licences", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ObsidianCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("License", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
+                        Text("Nontoon", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
                         Small(
-                            "Nontoon is free software under the GNU General Public License v3.0. No ads, no account, " +
-                                "no tracking. Watch history stays on this device."
+                            "Free software under the GNU General Public License v3.0. It comes with ABSOLUTELY NO " +
+                                "WARRANTY; you may redistribute it under the terms of that licence."
                         )
                         Text("Credits", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
                         Small("PipePipeExtractor (GPL-3.0), based on NewPipeExtractor (GPL-3.0)")
                         Small("AndroidX Media3, Jetpack Compose (Apache-2.0)")
                         Small("OkHttp (Apache-2.0) · Coil (Apache-2.0)")
+                        Text("Privacy", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
                         Small(
-                            "Without a local decoder, stream signatures are resolved by the PipePipe project's public " +
-                                "service (api.pipepipe.dev); it receives only those strings."
+                            "No ads, no account, no tracking. Watch history stays on this device. Without a local " +
+                                "decoder, stream signatures are resolved by the PipePipe project's public service " +
+                                "(api.pipepipe.dev); it receives only those strings."
                         )
                         Small("Not affiliated with any video platform.")
                     }
@@ -165,10 +188,10 @@ private fun InfoRow(title: String, value: String) {
 }
 
 @Composable
-private fun LinkRow(title: String, value: String, onClick: () -> Unit) {
+private fun LinkRow(title: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Label(title, null, Modifier.weight(1f))
-        Text(value, fontSize = 13.sp, color = Obsidian.Selected)
+        Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.size(20.dp))
     }
 }
 

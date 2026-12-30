@@ -73,4 +73,5 @@ object Icons {
         moveTo(9f, 5f); verticalLineTo(9f); moveTo(15f, 10f); verticalLineTo(14f); moveTo(7f, 15f); verticalLineTo(19f)
     }
     val Plus = icon("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
+    val ChevronRight = icon("chevron-right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
 }

@@ -53,7 +53,10 @@ where the plan lives (`docs/PLAN.md`).
 **Legal / brand**
 - Never use the YouTube name or logo (trademark) in the app name, icon, UI text, README title or store listing.
   "Videos", "Trending", "Channel" are fine.
-- Keep the GPL-3.0 `LICENSE` and credit PipePipeExtractor / NewPipeExtractor in the About screen and README.
+- Keep the GPL-3.0 `LICENSE` and credit PipePipeExtractor / NewPipeExtractor in the README and on the
+  "License" page (Settings → About). That page holds the GPL notices (licence + no warranty, required
+  by GPL-3.0 §5d), credits and the `api.pipepipe.dev` disclosure; never remove it. No source-code link in the app
+  (owner, 2026-12-30): the source is the public repo the release is published from.
 - No ads, no analytics, no crash reporting to third parties, no location. Watch history stays on the device.
 - Known third-party calls: the video site itself, and (until a local decoder exists) the extractor's fallback
   signature decoder `api.pipepipe.dev`. Don't add others without the owner (SponsorBlock is opt-in).
