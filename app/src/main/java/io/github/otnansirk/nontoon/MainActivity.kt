@@ -45,7 +45,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as NontoonApp
-        setContent { NontoonTheme { NontoonRoot(app) } }
+        setContent {
+            NontoonTheme {
+                Box(Modifier.fillMaxSize()) {
+                    NontoonRoot(app)
+                    // Once per process start (not on rotation or when returning from the background)
+                    var splash by remember { mutableStateOf(!splashShown) }
+                    if (splash) io.github.otnansirk.nontoon.ui.components.Splash(onDone = { splash = false; splashShown = true })
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** The cold-start splash already ran in this process. */
+        private var splashShown = false
     }
 
     // Leaving the app (e.g. to the map) while a video plays: keep only the sound, no hidden video decoding.

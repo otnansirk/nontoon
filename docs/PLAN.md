@@ -132,6 +132,11 @@ Appearance → App icon (Auto / Black / Red / Black Obsidian / Red Obsidian); `<
 in `MainActivity.onStop`. To regenerate after editing the sources: key out the green, crop, logo 224 px wide on a
 432 px canvas.
 
+### Splash ☑ (2026-12-30)
+Cold start: plain obsidian system splash (Android 12+ icon suppressed in `values-v31/themes.xml`), then
+`ui/components/Splash.kt`: the chosen icon's logo + a thin loading bar that fills (red for red icons, silver for
+black), fade out after ~1.2 s, once per process. Logos `logo_*` are 360 px wide for it.
+
 ### Later
 Local subscriptions, autoplay next, chapters, captions.
 
