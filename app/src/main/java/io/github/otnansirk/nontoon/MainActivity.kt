@@ -1,71 +1,70 @@
 package io.github.otnansirk.nontoon
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import io.github.otnansirk.nontoon.ui.components.ObsidianCard
-import io.github.otnansirk.nontoon.ui.components.ObsidianSegment
-import io.github.otnansirk.nontoon.ui.components.ObsidianSegmentedRow
+import androidx.compose.ui.platform.LocalContext
+import io.github.otnansirk.nontoon.ui.Navigator
+import io.github.otnansirk.nontoon.ui.Screen
+import io.github.otnansirk.nontoon.ui.screens.HomeScreen
+import io.github.otnansirk.nontoon.ui.screens.SearchScreen
+import io.github.otnansirk.nontoon.ui.screens.VideoScreen
 import io.github.otnansirk.nontoon.ui.theme.NontoonTheme
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { NontoonTheme { PlaceholderHome() } }
+        val app = application as NontoonApp
+        setContent { NontoonTheme { NontoonRoot(app) } }
     }
 }
 
-/** Phase 0 placeholder: proves the theme and components. Replaced by the real Home in phase 2. */
 @Composable
-private fun PlaceholderHome() {
-    var tab by remember { mutableStateOf(0) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Obsidian.Background)
-            .safeDrawingPadding()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
-    ) {
-        Text("Nontoon", style = MaterialTheme.typography.titleLarge)
-        ObsidianSegmentedRow(Modifier.widthIn(max = 420.dp)) {
-            ObsidianSegment("Trending", tab == 0) { tab = 0 }
-            ObsidianSegment("History", tab == 1) { tab = 1 }
-        }
-        ObsidianCard(Modifier.widthIn(max = 420.dp)) {
-            Text(
-                "Skeleton ready. Search, trending and the player come next.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(vertical = 10.dp)
+private fun NontoonRoot(app: NontoonApp) {
+    val nav = remember { Navigator() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    BackHandler(enabled = nav.canGoBack) { nav.back() }
+
+    Box(Modifier.fillMaxSize().background(Obsidian.Background).safeDrawingPadding()) {
+        when (val s = nav.current) {
+            Screen.Home -> HomeScreen(
+                history = app.history,
+                feed = app.feed,
+                onSearch = { nav.open(Screen.Search()) },
+                onOpen = { nav.open(Screen.Video(it)) },
+            )
+            is Screen.Search -> SearchScreen(
+                initialQuery = s.query,
+                history = app.history,
+                onBack = nav::back,
+                onOpen = { nav.open(Screen.Video(it)) },
+                // keep the query in the back stack so returning from a video shows the same results
+                onQueryChanged = { q -> nav.stack[nav.stack.lastIndex] = Screen.Search(q) },
+            )
+            is Screen.Video -> VideoScreen(
+                item = s.item,
+                onBack = nav::back,
+                onOpen = { nav.open(Screen.Video(it)) },
+                onPlay = { detail, _ ->
+                    scope.launch { app.history.addWatched(detail.item) }
+                    Toast.makeText(context, "Player comes in the next update", Toast.LENGTH_SHORT).show()
+                },
             )
         }
     }
-}
-
-@Preview(widthDp = 1024, heightDp = 600)
-@Composable
-private fun PlaceholderHomePreview() {
-    NontoonTheme { PlaceholderHome() }
 }

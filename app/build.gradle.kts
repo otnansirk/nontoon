@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.pipepipe.extractor)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

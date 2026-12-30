@@ -9,10 +9,10 @@ Status legend: ☐ todo · ◐ in progress · ☑ done. Update this file wheneve
 | # | Feature | Notes |
 |---|---|---|
 | F1 | **Search** | Text search with suggestions; results as a large-thumbnail grid (2–4 columns by width). Voice input via the system speech recognizer (button), no own STT. |
-| F2 | **Trending** | Home tab; region from the device locale (default ID). |
+| F2 | **For you** (replaces Trending, which the site removed) | Built on the device from related videos of the last 4 watched videos; empty history → empty state text only. |
 | F3 | **Player** | Media3/ExoPlayer. Video + separate audio streams (DASH) merged; HLS for live. Big controls (play/pause, ±10 s, seek bar), fullscreen by default on HU. Quality cap setting 480/720/1080 (default 720). |
 | F4 | **Audio-only mode** | One tap: plays only the audio stream (less data, less RAM). Keeps playing in the background with a media notification + MediaSession (steering-wheel / HU media buttons work). |
-| F5 | **History** | Local (Room): watched videos + search queries, resume position, clear all / remove one. |
+| F5 | **History** | Local JSON file: watched videos + search queries, resume position, clear all. |
 | F6 | **Settings** | Quality cap, audio-only by default, region, clear history, SponsorBlock on/off, About (licence + credits), check for updates. |
 | F7 | **Update check** | On start (max once a day) query GitHub Releases `latest`; if newer, show a quiet row in Settings + a small badge, user taps to download and install the APK. No popups. |
 | F8 | **SponsorBlock** (optional) | Skip sponsor segments using the public SponsorBlock API (sends only the video id). Off by default. |
@@ -61,11 +61,14 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
   fails). F2 must be replaced: see open questions.
 - JVM tests need `Utf8AliasProvider` (test-only) because the extractor asks for the charset name "UTF_8".
 
-### Phase 2: screens ☐
-1. Home: tabs Trending | History; search bar on top.
-2. Search results grid + suggestions; infinite scroll.
-3. Video detail = player screen (title, channel, views, related list below on phone / beside on HU).
-4. Check every screen on a 1024x600 emulator (`wm size 600x1024; wm density 160`, then reset) and on a phone.
+### Phase 2: screens ◐ (built 2026-12-30, not yet checked on a device)
+1. ☑ Home (`ui/screens/HomeScreen.kt`): search box + segmented **For you | History**; adaptive grid (min 240 dp);
+   For you from `data/FeedRepository.kt` (cached in `feed.json`, refreshed when something new is watched).
+2. ☑ Search (`ui/screens/SearchScreen.kt`): suggestions (debounced) + past searches, results grid, infinite scroll.
+3. ☑ Video page (`ui/screens/VideoScreen.kt`): thumbnail, Play / Audio only, description, "Up next" beside (wide)
+   or below (narrow). Play currently only records history + toast until phase 3.
+4. ☐ Check every screen on a 1024x600 HU / emulator (`wm size 600x1024; wm density 160`, then reset) and a phone.
+- Navigation: `ui/AppState.kt` (tiny back stack). Thumbnails: Coil 3 with small memory/disk caches.
 
 ### Phase 3: player ☐
 1. Media3 with merged video+audio; quality selection with the cap.
@@ -73,7 +76,8 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
 3. Resume position saved to history; release the player when the screen is gone.
 
 ### Phase 4: history + settings ☐
-Room DB, settings (DataStore), About with licences.
+History store exists (phase 2, JSON). Remaining: settings (quality cap, audio-only default, clear history),
+About with licences.
 
 ### Phase 5: release + updates ☐
 1. GitHub Action `release.yml`: on `v*` tag build a signed release APK (keystore from repo secrets), create a
@@ -87,9 +91,6 @@ SponsorBlock (F8), local subscriptions.
 
 ## Open questions (ask the owner)
 
-- **Home without Trending:** proposal = "For you" built locally from the watch history (related videos of the
-  last watched items, shuffled, de-duplicated), plus quick-search chips (e.g. music, news, podcast) when the history
-  is empty. No account needed.
 
 - App icon: simple monochrome mark in Obsidian style; who makes it?
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).

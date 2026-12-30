@@ -1,0 +1,111 @@
+package io.github.otnansirk.nontoon.data
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class WatchEntry(val item: VideoItem, val watchedAt: Long, val positionMs: Long = 0)
+
+/**
+ * Watch + search history, stored only on the device as a small JSON file (no database needed at this size).
+ * Newest first; watch history capped at [MAX_WATCH], searches at [MAX_SEARCH].
+ */
+class HistoryStore(context: Context) {
+    private val file = File(context.filesDir, "history.json")
+    private val _watched = MutableStateFlow<List<WatchEntry>>(emptyList())
+    private val _searches = MutableStateFlow<List<String>>(emptyList())
+    val watched: StateFlow<List<WatchEntry>> = _watched.asStateFlow()
+    val searches: StateFlow<List<String>> = _searches.asStateFlow()
+
+    suspend fun load() = withContext(Dispatchers.IO) {
+        if (!file.exists()) return@withContext
+        runCatching {
+            val root = JSONObject(file.readText())
+            _watched.value = root.optJSONArray("watched")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toEntry() }
+            }.orEmpty()
+            _searches.value = root.optJSONArray("searches")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            }.orEmpty()
+        }
+    }
+
+    suspend fun addWatched(item: VideoItem) {
+        val old = _watched.value.firstOrNull { it.item.url == item.url }
+        _watched.value = (listOf(WatchEntry(item, System.currentTimeMillis(), old?.positionMs ?: 0)) +
+            _watched.value.filter { it.item.url != item.url }).take(MAX_WATCH)
+        save()
+    }
+
+    suspend fun setPosition(url: String, positionMs: Long) {
+        _watched.value = _watched.value.map { if (it.item.url == url) it.copy(positionMs = positionMs) else it }
+        save()
+    }
+
+    fun positionOf(url: String): Long = _watched.value.firstOrNull { it.item.url == url }?.positionMs ?: 0
+
+    suspend fun addSearch(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        _searches.value = (listOf(q) + _searches.value.filter { !it.equals(q, ignoreCase = true) }).take(MAX_SEARCH)
+        save()
+    }
+
+    suspend fun removeWatched(url: String) {
+        _watched.value = _watched.value.filter { it.item.url != url }
+        save()
+    }
+
+    suspend fun clear() {
+        _watched.value = emptyList()
+        _searches.value = emptyList()
+        save()
+    }
+
+    private suspend fun save() = withContext(Dispatchers.IO) {
+        val root = JSONObject()
+            .put("watched", JSONArray().apply { _watched.value.forEach { put(it.toJson()) } })
+            .put("searches", JSONArray(_searches.value))
+        val tmp = File(file.parentFile, "history.json.tmp")
+        tmp.writeText(root.toString())
+        tmp.renameTo(file)
+    }
+
+    private fun WatchEntry.toJson() = item.toJson().put("watchedAt", watchedAt).put("positionMs", positionMs)
+
+    private fun JSONObject.toEntry(): WatchEntry? {
+        val item = toVideoItem() ?: return null
+        return WatchEntry(item, optLong("watchedAt"), optLong("positionMs"))
+    }
+
+    companion object {
+        const val MAX_WATCH = 300
+        const val MAX_SEARCH = 30
+    }
+}
+
+internal fun VideoItem.toJson(): JSONObject = JSONObject()
+    .put("url", url).put("title", title).put("channel", channel).put("channelUrl", channelUrl)
+    .put("duration", durationSec).put("thumb", thumbnailUrl).put("views", viewCount)
+    .put("uploaded", uploaded).put("live", isLive)
+
+internal fun JSONObject.toVideoItem(): VideoItem? {
+    val url = optString("url").takeIf { it.isNotEmpty() } ?: return null
+    return VideoItem(
+        url = url,
+        title = optString("title"),
+        channel = optString("channel"),
+        channelUrl = optString("channelUrl").takeIf { it.isNotEmpty() && it != "null" },
+        durationSec = optLong("duration", -1),
+        thumbnailUrl = optString("thumb").takeIf { it.isNotEmpty() && it != "null" },
+        viewCount = optLong("views", -1),
+        uploaded = optString("uploaded").takeIf { it.isNotEmpty() && it != "null" },
+        isLive = optBoolean("live"),
+    )
+}

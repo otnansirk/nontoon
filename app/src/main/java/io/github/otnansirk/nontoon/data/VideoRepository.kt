@@ -94,7 +94,7 @@ object VideoRepository {
             video = progressiveVideo,
             audio = progressiveAudio,
             hlsUrl = hlsUrl.takeIf { !it.isNullOrEmpty() },
-            related = relatedItems.orEmpty().toVideoItems(),
+            related = relatedItems.orEmpty().toVideoItems().distinctBy { it.url },
         )
     }
 
