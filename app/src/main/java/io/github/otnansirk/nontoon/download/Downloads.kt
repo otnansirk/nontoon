@@ -148,14 +148,23 @@ object Downloads {
         prefs.edit().putString("folder", tree?.toString()).apply()
     }
 
-    /** "Internal storage" or the picked folder's name, followed by "/ Nontoon Downloads". */
+    /** Short name of where downloads go: "Internal storage" or "SD / USB". */
     fun locationName(context: Context): String {
-        val tree = folder(context) ?: return "Internal storage / $FOLDER"
+        val tree = folder(context) ?: return "Internal storage"
+        return if (DocumentsContract.getTreeDocumentId(tree).substringBefore(':') == "primary") "Internal storage" else "SD / USB"
+    }
+
+    /**
+     * Full folder path the way file managers and other apps see it, e.g.
+     * "/storage/emulated/0/Android/data/io.github.otnansirk.nontoon/files/Nontoon Downloads" or
+     * "/storage/1A2B-3C4D/Movies/Nontoon Downloads" for a picked SD card / USB folder.
+     */
+    fun locationPath(context: Context): String {
+        val tree = folder(context) ?: return internalDir(context).path
         val doc = DocumentsContract.getTreeDocumentId(tree) // e.g. "1A2B-3C4D:Movies"
         val volume = doc.substringBefore(':')
-        val path = doc.substringAfter(':', "")
-        val where = if (volume == "primary") "Internal storage" else "SD / USB ($volume)"
-        return listOf(where, path, FOLDER).filter { it.isNotEmpty() }.joinToString(" / ")
+        val root = if (volume == "primary") "/storage/emulated/0" else "/storage/$volume"
+        return listOf(root, doc.substringAfter(':', ""), FOLDER).filter { it.isNotEmpty() }.joinToString("/")
     }
 
     fun internalDir(context: Context): File =

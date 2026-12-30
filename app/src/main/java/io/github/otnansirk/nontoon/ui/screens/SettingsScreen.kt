@@ -76,11 +76,11 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     var regionOpen by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly(context)) }
     var customFolder by remember { mutableStateOf(Downloads.folder(context) != null) }
-    var location by remember { mutableStateOf(Downloads.locationName(context)) }
+    var location by remember { mutableStateOf(Downloads.locationPath(context)) }
     // SD card / USB drive: the system folder picker; a "Nontoon Downloads" folder is made inside the chosen one
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null && runCatching { Downloads.setFolder(context, tree) }.isSuccess) {
-            customFolder = true; location = Downloads.locationName(context)
+            customFolder = true; location = Downloads.locationPath(context)
         }
     }
     var autoUpdate by remember { mutableStateOf(UpdateChecker.autoCheck(context)) }
@@ -190,11 +190,12 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                             val free = Downloads.freeBytes(context)
                             Label(
                                 "Storage",
-                                location + if (free > 0) " · ${io.github.otnansirk.nontoon.ui.Format.size(free)} free" else "",
+                                // the real folder path, so it's clear where the files are (follows "Change")
+                                location + if (free > 0) "\n${io.github.otnansirk.nontoon.ui.Format.size(free)} free" else "",
                                 Modifier.weight(1f)
                             )
                             if (customFolder) ObsidianTextAction("Use internal", {
-                                Downloads.setFolder(context, null); customFolder = false; location = Downloads.locationName(context)
+                                Downloads.setFolder(context, null); customFolder = false; location = Downloads.locationPath(context)
                             })
                             ObsidianTextAction("Change", { pickFolder.launch(null) })
                         }
