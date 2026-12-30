@@ -252,7 +252,9 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
         val cached = FeedResults.map[key]
         if (cached != null && System.currentTimeMillis() - cached.at < FeedResults.TTL_MS && attempt == 0) return@LaunchedEffect
         error = null
-        runCatching { VideoRepository.search(feed.query, feed.live) }
+        runCatching {
+            VideoRepository.search(if (feed.builtIn) io.github.otnansirk.nontoon.data.Extractor.localize(feed.query) else feed.query, feed.live)
+        }
             .onSuccess {
                 items = it.items; next = it.next
                 FeedResults.map[key] = FeedResults.Entry(it.items, it.next, System.currentTimeMillis())

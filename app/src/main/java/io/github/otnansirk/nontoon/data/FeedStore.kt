@@ -8,7 +8,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A feed shortcut on Home: search results for [query] ([live] = only live streams). "Home" itself is built in. */
-data class Feed(val id: String, val title: String, val query: String, val live: Boolean = false)
+data class Feed(val id: String, val title: String, val query: String, val live: Boolean = false) {
+    /** Music / Live / Podcast: their keyword gets the user's country added quietly (Extractor.localize). */
+    val builtIn: Boolean get() = FeedStore.DEFAULTS.any { it.id == id }
+}
 
 /** The feed shortcuts after "Home", kept in SharedPreferences. Defaults can be removed like custom ones. */
 class FeedStore(context: Context) {

@@ -150,6 +150,12 @@ as one rolling **pre-release `test-build`** (direct `Nontoon-test.apk`, no zip; 
 key so it updates in place; replaced on every bump, ignored by the update check because pre-releases are never
 "latest"); its link is in the PR.
 
+### Local content ☑ (2026-12-30)
+Region "Auto" = SIM country → mobile network → time zone (`android.icu.util.TimeZone.getRegion`, for HUs without a
+SIM and with an en-US language) → language → ID; detected on the device only, Settings shows "Auto (Indonesia)".
+The built-in Music / Live / Podcast pills quietly search "<keyword> <country name>" (`Extractor.localize`, not for the
+US); custom feeds keep their own keyword. "Home" (For you) stays based on the user's own history.
+
 ### Later
 Local subscriptions, autoplay next, chapters, captions.
 

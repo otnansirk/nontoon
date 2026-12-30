@@ -158,7 +158,11 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Label("Region", "Search results and suggestions follow it", Modifier.weight(1f))
-                        Text(Extractor.REGIONS.firstOrNull { it.first == region }?.second ?: region, fontSize = 13.sp, color = Obsidian.TextMuted)
+                        Text(
+                            if (region.isEmpty()) "Auto (${Extractor.countryName(Extractor.deviceCountry(context))})"
+                            else Extractor.REGIONS.firstOrNull { it.first == region }?.second ?: region,
+                            fontSize = 13.sp, color = Obsidian.TextMuted
+                        )
                         Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
                 }
