@@ -12,11 +12,13 @@ import io.github.otnansirk.nontoon.R
  * others. "Auto" (default) = Black when the system is in dark mode, Red in light mode. The switch is applied when
  * the app goes to the background (some launchers close the app or flicker when its own entry changes).
  */
-enum class AppIcon(val key: String, val label: String, private val alias: String, @DrawableRes val logo: Int) {
-    BLACK("black", "Black", "IconBlack", R.drawable.logo_black),
-    RED("red", "Red", "IconRed", R.drawable.logo_red),
-    BLACK_OBSIDIAN("black_obsidian", "Black Obsidian", "IconBlackObsidian", R.drawable.logo_black_obsidian),
-    RED_OBSIDIAN("red_obsidian", "Red Obsidian", "IconRedObsidian", R.drawable.logo_red_obsidian);
+enum class AppIcon(
+    val key: String, val label: String, private val alias: String, @DrawableRes val logo: Int, private val splashTheme: Int
+) {
+    BLACK("black", "Black", "IconBlack", R.drawable.logo_black, R.style.Theme_Nontoon_Splash_Black),
+    RED("red", "Red", "IconRed", R.drawable.logo_red, R.style.Theme_Nontoon_Splash_Red),
+    BLACK_OBSIDIAN("black_obsidian", "Black Obsidian", "IconBlackObsidian", R.drawable.logo_black_obsidian, R.style.Theme_Nontoon_Splash_BlackObsidian),
+    RED_OBSIDIAN("red_obsidian", "Red Obsidian", "IconRedObsidian", R.drawable.logo_red_obsidian, R.style.Theme_Nontoon_Splash_RedObsidian);
 
     companion object {
         const val AUTO = "auto"
@@ -42,6 +44,10 @@ enum class AppIcon(val key: String, val label: String, private val alias: String
         fun apply(context: Context) {
             val pm = context.packageManager
             val want = current(context)
+            // System splash (Android 13+) shows the same logo on the next cold start
+            if (android.os.Build.VERSION.SDK_INT >= 33 && context is android.app.Activity) {
+                runCatching { context.splashScreen.setSplashScreenTheme(want.splashTheme) }
+            }
             for (icon in entries) {
                 val cn = ComponentName(context.packageName, "io.github.otnansirk.nontoon.${icon.alias}")
                 val state = if (icon == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED

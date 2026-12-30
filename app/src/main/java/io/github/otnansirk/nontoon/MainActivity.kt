@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,9 +49,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             NontoonTheme {
                 Box(Modifier.fillMaxSize()) {
-                    NontoonRoot(app)
                     // Once per process start (not on rotation or when returning from the background)
                     var splash by remember { mutableStateOf(!splashShown) }
+                    // First frame = splash only (fast hand-over from the system splash); Home starts one frame later
+                    var rootReady by remember { mutableStateOf(!splash) }
+                    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; rootReady = true }
+                    if (rootReady) NontoonRoot(app)
                     if (splash) io.github.otnansirk.nontoon.ui.components.Splash(onDone = { splash = false; splashShown = true })
                 }
             }

@@ -1,10 +1,24 @@
 <resources>
-    <!-- Android 12+: plain obsidian system splash without the launcher icon (ui/components/Splash.kt follows) -->
+    <!-- Android 12+: the system splash already shows the logo (no launcher-icon box), then ui/components/Splash.kt
+         continues in the same place with the loading bar. Android 13+ follows the chosen icon
+         (AppIcon.apply -> setSplashScreenTheme). -->
     <style name="Theme.Nontoon" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/obsidian_bg</item>
         <item name="android:statusBarColor">@color/obsidian_bg</item>
         <item name="android:navigationBarColor">@color/obsidian_bg</item>
         <item name="android:windowSplashScreenBackground">@color/obsidian_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_black</item>
+    </style>
+    <style name="Theme.Nontoon.Splash.Black" parent="Theme.Nontoon">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_black</item>
+    </style>
+    <style name="Theme.Nontoon.Splash.Red" parent="Theme.Nontoon">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_red</item>
+    </style>
+    <style name="Theme.Nontoon.Splash.BlackObsidian" parent="Theme.Nontoon">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_black_obsidian</item>
+    </style>
+    <style name="Theme.Nontoon.Splash.RedObsidian" parent="Theme.Nontoon">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_red_obsidian</item>
     </style>
 </resources>

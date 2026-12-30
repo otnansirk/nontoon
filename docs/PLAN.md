@@ -133,9 +133,11 @@ in `MainActivity.onStop`. To regenerate after editing the sources: key out the g
 432 px canvas.
 
 ### Splash ☑ (2026-12-30)
-Cold start: plain obsidian system splash (Android 12+ icon suppressed in `values-v31/themes.xml`), then
-`ui/components/Splash.kt`: the chosen icon's logo + a thin loading bar that fills (red for red icons, silver for
-black), fade out after ~1.2 s, once per process. Logos `logo_*` are 360 px wide for it.
+Like the site's own app: the Android 12+ system splash shows the chosen icon's logo (`drawable/splash_*`; Android
+13+ follows the chosen icon via `setSplashScreenTheme` in `AppIcon.apply`). Then `ui/components/Splash.kt`: the
+white mark without its box, centred, drawn in Canvas; its infinity ring fills left to right like a progress bar
+(red for the red icons, white for the black ones) while pause/play stay put; fade out after ~1.2 s, once per
+process. Home is composed one frame after it.
 
 ### Later
 Local subscriptions, autoplay next, chapters, captions.
