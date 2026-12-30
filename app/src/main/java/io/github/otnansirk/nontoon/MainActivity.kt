@@ -1,22 +1,36 @@
 package io.github.otnansirk.nontoon
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.otnansirk.nontoon.player.PlayerHolder
 import io.github.otnansirk.nontoon.ui.Navigator
 import io.github.otnansirk.nontoon.ui.Screen
+import io.github.otnansirk.nontoon.ui.components.MiniPlayer
+import io.github.otnansirk.nontoon.ui.components.PlayerBox
 import io.github.otnansirk.nontoon.ui.screens.HomeScreen
 import io.github.otnansirk.nontoon.ui.screens.SearchScreen
 import io.github.otnansirk.nontoon.ui.screens.VideoScreen
@@ -31,6 +45,20 @@ class MainActivity : ComponentActivity() {
         val app = application as NontoonApp
         setContent { NontoonTheme { NontoonRoot(app) } }
     }
+
+    // Leaving the app (e.g. to the map) while a video plays: keep only the sound, no hidden video decoding.
+    override fun onStop() {
+        super.onStop()
+        val now = PlayerHolder.now.value
+        if (now != null && !now.audioOnly && PlayerHolder.player?.playWhenReady == true && !isChangingConfigurations) {
+            PlayerHolder.setAudioOnly(true, auto = true)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (PlayerHolder.now.value?.autoAudio == true) PlayerHolder.setAudioOnly(false)
+    }
 }
 
 @Composable
@@ -38,33 +66,74 @@ private fun NontoonRoot(app: NontoonApp) {
     val nav = remember { Navigator() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    BackHandler(enabled = nav.canGoBack) { nav.back() }
+    val now by PlayerHolder.now.collectAsState()
+    var fullscreen by remember { mutableStateOf(false) }
+    if (now == null || now?.audioOnly == true) fullscreen = false
 
-    Box(Modifier.fillMaxSize().background(Obsidian.Background).safeDrawingPadding()) {
-        when (val s = nav.current) {
-            Screen.Home -> HomeScreen(
-                history = app.history,
-                feed = app.feed,
-                onSearch = { nav.open(Screen.Search()) },
-                onOpen = { nav.open(Screen.Video(it)) },
-            )
-            is Screen.Search -> SearchScreen(
-                initialQuery = s.query,
-                history = app.history,
-                onBack = nav::back,
-                onOpen = { nav.open(Screen.Video(it)) },
-                // keep the query in the back stack so returning from a video shows the same results
-                onQueryChanged = { q -> nav.stack[nav.stack.lastIndex] = Screen.Search(q) },
-            )
-            is Screen.Video -> VideoScreen(
-                item = s.item,
-                onBack = nav::back,
-                onOpen = { nav.open(Screen.Video(it)) },
-                onPlay = { detail, _ ->
-                    scope.launch { app.history.addWatched(detail.item) }
-                    Toast.makeText(context, "Player comes in the next update", Toast.LENGTH_SHORT).show()
-                },
-            )
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+    BackHandler(enabled = !fullscreen && nav.canGoBack) { nav.back() }
+    SystemBars(hidden = fullscreen)
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Obsidian.Background)) {
+        val wide = maxWidth >= 720.dp
+        val playing = now
+        if (fullscreen && playing != null) {
+            PlayerBox(playing, fullscreen = true, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize().background(Color.Black))
+            return@BoxWithConstraints
         }
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.weight(1f)) {
+                when (val s = nav.current) {
+                    Screen.Home -> HomeScreen(
+                        history = app.history,
+                        feed = app.feed,
+                        onSearch = { nav.open(Screen.Search()) },
+                        onOpen = { nav.open(Screen.Video(it)) },
+                    )
+                    is Screen.Search -> SearchScreen(
+                        initialQuery = s.query,
+                        history = app.history,
+                        onBack = nav::back,
+                        onOpen = { nav.open(Screen.Video(it)) },
+                        // keep the query in the back stack so returning from a video shows the same results
+                        onQueryChanged = { q -> nav.stack[nav.stack.lastIndex] = Screen.Search(q) },
+                    )
+                    is Screen.Video -> VideoScreen(
+                        item = s.item,
+                        onBack = nav::back,
+                        onOpen = { nav.open(Screen.Video(it)) },
+                        onPlay = { detail, audioOnly ->
+                            val saved = app.history.positionOf(detail.item.url)
+                            val durMs = detail.item.durationSec * 1000
+                            val start = if (saved > 10_000 && (durMs <= 0 || saved < durMs - 30_000)) saved else 0L
+                            PlayerHolder.play(context, detail, audioOnly, start)
+                            scope.launch { app.history.addWatched(detail.item) }
+                            if (wide && !audioOnly) fullscreen = true
+                        },
+                        now = now,
+                        onFullscreen = { fullscreen = it },
+                    )
+                }
+            }
+            val onItsPage = (nav.current as? Screen.Video)?.item?.url == playing?.detail?.item?.url
+            if (playing != null && !onItsPage) {
+                MiniPlayer(playing, onOpen = { nav.open(Screen.Video(playing.detail.item)) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemBars(hidden: Boolean) {
+    val activity = LocalContext.current as? ComponentActivity ?: return
+    DisposableEffect(hidden) {
+        val c = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        if (hidden) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { }
     }
 }

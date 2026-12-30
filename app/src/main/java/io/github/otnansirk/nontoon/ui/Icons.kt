@@ -45,4 +45,26 @@ object Icons {
         moveTo(20f, 12f); arcToRelative(8f, 8f, 0f, true, true, -2.4f, -5.7f); moveTo(20f, 4f); verticalLineTo(8f); horizontalLineTo(16f)
     }
     val ArrowUpLeft = icon("fill-query") { moveTo(17f, 17f); lineTo(7f, 7f); moveTo(7f, 14f); verticalLineTo(7f); horizontalLineTo(14f) }
+    val Pause = icon("pause", fill = true) {
+        moveTo(7f, 5f); horizontalLineTo(10f); verticalLineTo(19f); horizontalLineTo(7f); close()
+        moveTo(14f, 5f); horizontalLineTo(17f); verticalLineTo(19f); horizontalLineTo(14f); close()
+    }
+    val Replay10 = icon("back10") {
+        moveTo(4f, 12f); arcToRelative(8f, 8f, 0f, true, false, 2.4f, -5.7f); moveTo(4f, 4f); verticalLineTo(8f); horizontalLineTo(8f)
+    }
+    val Forward10 = icon("fwd10") {
+        moveTo(20f, 12f); arcToRelative(8f, 8f, 0f, true, true, -2.4f, -5.7f); moveTo(20f, 4f); verticalLineTo(8f); horizontalLineTo(16f)
+    }
+    val Fullscreen = icon("fullscreen") {
+        moveTo(4f, 9f); verticalLineTo(4f); horizontalLineTo(9f); moveTo(15f, 4f); horizontalLineTo(20f); verticalLineTo(9f)
+        moveTo(20f, 15f); verticalLineTo(20f); horizontalLineTo(15f); moveTo(9f, 20f); horizontalLineTo(4f); verticalLineTo(15f)
+    }
+    val FullscreenExit = icon("fullscreen-exit") {
+        moveTo(9f, 4f); verticalLineTo(9f); horizontalLineTo(4f); moveTo(20f, 9f); horizontalLineTo(15f); verticalLineTo(4f)
+        moveTo(15f, 20f); verticalLineTo(15f); horizontalLineTo(20f); moveTo(4f, 15f); horizontalLineTo(9f); verticalLineTo(20f)
+    }
+    val Video = icon("video") {
+        moveTo(4f, 7f); horizontalLineTo(15f); verticalLineTo(17f); horizontalLineTo(4f); close()
+        moveTo(15f, 10f); lineTo(20f, 7f); verticalLineTo(17f); lineTo(15f, 14f)
+    }
 }

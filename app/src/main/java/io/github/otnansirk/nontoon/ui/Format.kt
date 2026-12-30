@@ -10,6 +10,12 @@ object Format {
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
+    fun clock(ms: Long): String {
+        val sec = (ms / 1000).coerceAtLeast(0)
+        val h = sec / 3600; val m = (sec % 3600) / 60; val s = sec % 60
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+    }
+
     fun views(n: Long): String? = when {
         n < 0 -> null
         n >= 1_000_000_000 -> compact(n / 1e9) + "B views"
@@ -22,10 +28,26 @@ object Format {
     private fun compact(v: Double) =
         if (v < 10) String.format(Locale.US, "%.1f", v).removeSuffix(".0") else v.toLong().toString()
 
+    /** "3 days ago" style, English. The site's own text can't be used: the extractor requests it in Zulu. */
+    fun ago(epochMs: Long, now: Long = System.currentTimeMillis()): String? {
+        val sec = (now - epochMs) / 1000
+        if (sec < 0) return null
+        fun unit(n: Long, name: String) = "$n $name${if (n == 1L) "" else "s"} ago"
+        return when {
+            sec < 60 -> "just now"
+            sec < 3600 -> unit(sec / 60, "minute")
+            sec < 86_400 -> unit(sec / 3600, "hour")
+            sec < 7 * 86_400 -> unit(sec / 86_400, "day")
+            sec < 30 * 86_400 -> unit(sec / (7 * 86_400), "week")
+            sec < 365 * 86_400 -> unit(sec / (30 * 86_400), "month")
+            else -> unit(sec / (365 * 86_400), "year")
+        }
+    }
+
     fun meta(item: VideoItem): String =
         listOfNotNull(
             item.channel.takeIf { it.isNotBlank() },
             if (item.isLive) "LIVE" else views(item.viewCount),
-            item.uploaded?.takeIf { !item.isLive },
+            item.uploadedAt?.takeIf { !item.isLive }?.let { ago(it) },
         ).joinToString(" · ")
 }

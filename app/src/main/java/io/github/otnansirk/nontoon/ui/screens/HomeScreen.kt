@@ -142,7 +142,7 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
         }
         else -> VideoGrid(items, onOpen, header = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("For you", fontSize = 15.sp, color = Obsidian.Text, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                Box(Modifier.weight(1f))
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
                 else IconAction(Icons.Refresh, "Refresh", { refresh() }, tint = Obsidian.TextMuted)
             }
@@ -163,7 +163,7 @@ private fun HistoryTab(history: HistoryStore, onOpen: (VideoItem) -> Unit) {
     }
     VideoGrid(watched.map { it.item }, onOpen, progress = progress, header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("History", fontSize = 15.sp, color = Obsidian.Text, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            Box(Modifier.weight(1f))
             ObsidianTextAction("Clear all", { scope.launch { history.clear() } })
         }
     })

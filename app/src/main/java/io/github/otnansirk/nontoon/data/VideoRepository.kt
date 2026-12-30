@@ -65,7 +65,7 @@ object VideoRepository {
         durationSec = duration,
         thumbnailUrl = thumbnailUrl,
         viewCount = viewCount,
-        uploaded = textualUploadDate,
+        uploadedAt = runCatching { uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull(),
         isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
     )
 
@@ -87,7 +87,8 @@ object VideoRepository {
             item = VideoItem(
                 url = url, title = name.orEmpty(), channel = uploaderName.orEmpty(), channelUrl = uploaderUrl,
                 durationSec = duration, thumbnailUrl = thumbnailUrl, viewCount = viewCount,
-                uploaded = textualUploadDate, isLive = live,
+                uploadedAt = runCatching { uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull(),
+                isLive = live,
             ),
             description = description?.content.orEmpty(),
             likeCount = likeCount,

@@ -10,7 +10,7 @@ data class VideoItem(
     val durationSec: Long,          // -1 = unknown / live
     val thumbnailUrl: String?,
     val viewCount: Long,            // -1 = unknown
-    val uploaded: String?,          // textual, as the site shows it ("2 days ago")
+    val uploadedAt: Long?,          // epoch millis (often approximate); formatted by the UI
     val isLive: Boolean,
 )
 

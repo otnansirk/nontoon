@@ -93,7 +93,7 @@ class HistoryStore(context: Context) {
 internal fun VideoItem.toJson(): JSONObject = JSONObject()
     .put("url", url).put("title", title).put("channel", channel).put("channelUrl", channelUrl)
     .put("duration", durationSec).put("thumb", thumbnailUrl).put("views", viewCount)
-    .put("uploaded", uploaded).put("live", isLive)
+    .put("uploadedAt", uploadedAt ?: -1L).put("live", isLive)
 
 internal fun JSONObject.toVideoItem(): VideoItem? {
     val url = optString("url").takeIf { it.isNotEmpty() } ?: return null
@@ -105,7 +105,7 @@ internal fun JSONObject.toVideoItem(): VideoItem? {
         durationSec = optLong("duration", -1),
         thumbnailUrl = optString("thumb").takeIf { it.isNotEmpty() && it != "null" },
         viewCount = optLong("views", -1),
-        uploaded = optString("uploaded").takeIf { it.isNotEmpty() && it != "null" },
+        uploadedAt = optLong("uploadedAt", -1).takeIf { it > 0 },
         isLive = optBoolean("live"),
     )
 }

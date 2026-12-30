@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,7 +44,9 @@ import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.ui.Format
 import io.github.otnansirk.nontoon.ui.Icons
 import io.github.otnansirk.nontoon.ui.components.IconAction
+import io.github.otnansirk.nontoon.player.NowPlaying
 import io.github.otnansirk.nontoon.ui.components.MessageState
+import io.github.otnansirk.nontoon.ui.components.PlayerBox
 import io.github.otnansirk.nontoon.ui.components.Thumbnail
 import io.github.otnansirk.nontoon.ui.components.VideoRow
 import io.github.otnansirk.nontoon.ui.components.asNontoon
@@ -52,7 +55,7 @@ import io.github.otnansirk.nontoon.ui.theme.Obsidian
 
 /**
  * Video page: big thumbnail with Play / Audio only, title and meta, related videos beside (wide) or below (narrow).
- * The player itself arrives in phase 3; [onPlay] is the hook.
+ * When this video is the one loaded in the player, the thumbnail is replaced by the player.
  */
 @Composable
 fun VideoScreen(
@@ -60,6 +63,8 @@ fun VideoScreen(
     onBack: () -> Unit,
     onOpen: (VideoItem) -> Unit,
     onPlay: (VideoDetail, audioOnly: Boolean) -> Unit,
+    now: NowPlaying?,
+    onFullscreen: (Boolean) -> Unit,
 ) {
     var detail by remember(item.url) { mutableStateOf<VideoDetail?>(null) }
     var error by remember(item.url) { mutableStateOf<NontoonError?>(null) }
@@ -84,7 +89,7 @@ fun VideoScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconAction(Icons.Back, "Back", onBack)
-                    Main(shown, detail, error, onPlay, onRetry = { attempt++ })
+                    Main(shown, detail, error, onPlay, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen)
                 }
                 LazyColumn(
                     Modifier.weight(0.4f).fillMaxHeight(),
@@ -94,7 +99,7 @@ fun VideoScreen(
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 item { IconAction(Icons.Back, "Back", onBack) }
-                item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Main(shown, detail, error, onPlay, onRetry = { attempt++ }) } }
+                item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Main(shown, detail, error, onPlay, onRetry = { attempt++ }, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen) } }
                 relatedItems(related, detail == null && error == null, onOpen)
             }
         }
@@ -108,8 +113,15 @@ private fun Main(
     error: NontoonError?,
     onPlay: (VideoDetail, Boolean) -> Unit,
     onRetry: () -> Unit,
+    now: NowPlaying?,
+    onFullscreen: (Boolean) -> Unit,
 ) {
-    Thumbnail(item, Modifier.fillMaxWidth())
+    if (now != null) {
+        PlayerBox(now, fullscreen = false, onFullscreen = onFullscreen,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)))
+    } else {
+        Thumbnail(item, Modifier.fillMaxWidth())
+    }
     Text(item.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, lineHeight = 22.sp)
     Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted)
     when {
@@ -117,6 +129,7 @@ private fun Main(
             val (t, b) = error.userText()
             Column(Modifier.fillMaxWidth().height(160.dp)) { MessageState(t, b, "Try again", onRetry) }
         }
+        now != null -> Unit // playing: controls live on the player
         detail == null -> Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(24.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
         }

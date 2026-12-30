@@ -11,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.otnansirk.nontoon.data.Extractor
 import io.github.otnansirk.nontoon.data.FeedRepository
 import io.github.otnansirk.nontoon.data.HistoryStore
+import io.github.otnansirk.nontoon.player.PlayerHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,7 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
         appScope.launch { history.load() }
+        PlayerHolder.onPosition = { url, pos -> appScope.launch { history.setPosition(url, pos) } }
     }
 
     // Small caches: HUs often have 2-4 GB RAM

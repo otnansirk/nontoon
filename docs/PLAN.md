@@ -61,19 +61,30 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
   fails). F2 must be replaced: see open questions.
 - JVM tests need `Utf8AliasProvider` (test-only) because the extractor asks for the charset name "UTF_8".
 
-### Phase 2: screens ◐ (built 2026-12-30, not yet checked on a device)
+### Phase 2: screens ☑ (2026-12-30, checked on a phone and in 1024x600 HU mode)
 1. ☑ Home (`ui/screens/HomeScreen.kt`): search box + segmented **For you | History**; adaptive grid (min 240 dp);
    For you from `data/FeedRepository.kt` (cached in `feed.json`, refreshed when something new is watched).
 2. ☑ Search (`ui/screens/SearchScreen.kt`): suggestions (debounced) + past searches, results grid, infinite scroll.
 3. ☑ Video page (`ui/screens/VideoScreen.kt`): thumbnail, Play / Audio only, description, "Up next" beside (wide)
    or below (narrow). Play currently only records history + toast until phase 3.
-4. ☐ Check every screen on a 1024x600 HU / emulator (`wm size 600x1024; wm density 160`, then reset) and a phone.
+4. ☑ Checked on an Infinix phone (portrait) and emulated HU (`wm size 1024x600; wm density 160`, then reset): 4-column
+   grid, related beside the video page. Upload dates are formatted by us (`Format.ago`): the extractor requests the
+   site in Zulu (`zu`), so its textual dates must never be shown.
 - Navigation: `ui/AppState.kt` (tiny back stack). Thumbnails: Coil 3 with small memory/disk caches.
 
-### Phase 3: player ☐
-1. Media3 with merged video+audio; quality selection with the cap.
-2. Audio-only mode + background `MediaSessionService` + notification.
-3. Resume position saved to history; release the player when the screen is gone.
+### Phase 3: player ☑ (2026-12-30, tested on a phone + emulated 1024x600 HU)
+1. ☑ `player/PlayerHolder.kt`: one ExoPlayer for the app; video-only progressive + audio merged
+   (`MergingMediaSource`), muxed fallback, HLS for live; OkHttp data source with our UA. Quality cap 480/720/1080
+   (`player/PlayerPrefs.kt`, default 720), MP4 preferred.
+2. ☑ `player/PlaybackService.kt` (MediaSessionService): notification, lock screen, media/steering keys, background
+   audio. Media notifications need no POST_NOTIFICATIONS on 13+, so no permission dialog.
+3. ☑ UI (`ui/components/PlayerViews.kt`): inline player on the video page, tap-to-show Obsidian controls (play/pause,
+   ±10 s, thin seek bar, time, quality, video/audio switch, fullscreen), keep-screen-on while video plays,
+   fullscreen with hidden system bars (Play on a wide screen opens it directly), mini player at the bottom.
+4. ☑ Leaving the app while a video plays switches to audio-only (no hidden video decoding); back to video on return.
+5. ☑ Resume position (saved every 10 s and on pause; resumes if > 10 s and not near the end). Expired stream URLs:
+   one automatic re-fetch and continue.
+- Ideas for later: autoplay next related video, chapters, captions.
 
 ### Phase 4: history + settings ☐
 History store exists (phase 2, JSON). Remaining: settings (quality cap, audio-only default, clear history),

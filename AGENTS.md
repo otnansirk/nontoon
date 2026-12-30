@@ -63,6 +63,8 @@ where the plan lives (`docs/PLAN.md`).
 - No automatic popups or nagging.
 
 **Extractor**
+- The extractor asks the site for Zulu (`zu`) text on purpose: never show its textual dates/counts; format from
+  raw values (`uploadedAt`, `viewCount`) in `ui/Format.kt`.
 - Never edit files inside `extractor/` (it is upstream). Wrap it in our own `data/` layer so an upstream API change
   touches one place.
 

@@ -1,0 +1,325 @@
+package io.github.otnansirk.nontoon.ui.components
+
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
+import io.github.otnansirk.nontoon.player.NowPlaying
+import io.github.otnansirk.nontoon.player.PlayerHolder
+import io.github.otnansirk.nontoon.player.PlayerPrefs
+import io.github.otnansirk.nontoon.ui.Format
+import io.github.otnansirk.nontoon.ui.Icons
+import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import kotlinx.coroutines.delay
+
+/** Live view of the player state the controls need. */
+class PlayerUiState {
+    var isPlaying by mutableStateOf(false)
+    var buffering by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var position by mutableLongStateOf(0L)
+    var duration by mutableLongStateOf(0L)
+}
+
+@Composable
+fun rememberPlayerUiState(player: Player): PlayerUiState {
+    val state = remember(player) { PlayerUiState() }
+    DisposableEffect(player) {
+        fun sync() {
+            state.isPlaying = player.isPlaying
+            state.buffering = player.playbackState == Player.STATE_BUFFERING
+            state.duration = player.duration.coerceAtLeast(0)
+            state.position = player.currentPosition
+            state.error = player.playerError?.let { "Playback failed. Try again." }
+        }
+        val l = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = sync()
+        }
+        sync()
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    // Position ticks only while playing (no idle redraws)
+    LaunchedEffect(player, state.isPlaying) {
+        while (state.isPlaying) {
+            state.position = player.currentPosition
+            state.duration = player.duration.coerceAtLeast(0)
+            delay(500)
+        }
+    }
+    return state
+}
+
+/** The video surface (letterboxed). In audio-only it shows the thumbnail instead. */
+@OptIn(UnstableApi::class)
+@Composable
+fun VideoSurface(player: Player, now: NowPlaying, modifier: Modifier = Modifier, showAudioIcon: Boolean = true) {
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+        if (now.audioOnly) {
+            AsyncImage(
+                model = now.detail.item.thumbnailUrl, contentDescription = null,
+                modifier = Modifier.fillMaxSize(), alpha = 0.55f,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            )
+            if (showAudioIcon) Icon(Icons.Headphones, null, tint = Obsidian.Text, modifier = Modifier.size(48.dp))
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        setKeepContentOnPlayerReset(true)
+                    }
+                },
+                update = { it.player = player },
+                onRelease = { it.player = null },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+/**
+ * Player with tap-to-show controls: center play/pause and ±10 s, bottom seek bar, time, quality, video/audio switch,
+ * fullscreen toggle. Controls hide after 3 s of playback.
+ */
+@Composable
+fun PlayerBox(
+    now: NowPlaying,
+    fullscreen: Boolean,
+    onFullscreen: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val player = remember { PlayerHolder.player(context) }
+    val ui = rememberPlayerUiState(player)
+    var controls by remember { mutableStateOf(true) }
+    var touchedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var qualityOpen by remember { mutableStateOf(false) }
+
+    // Keep the screen on while a video plays (not needed for audio-only)
+    val view = LocalView.current
+    DisposableEffect(ui.isPlaying, now.audioOnly) {
+        view.keepScreenOn = ui.isPlaying && !now.audioOnly
+        onDispose { view.keepScreenOn = false }
+    }
+
+    LaunchedEffect(controls, ui.isPlaying, touchedAt, qualityOpen) {
+        if (controls && ui.isPlaying && !qualityOpen) { delay(3_000); controls = false }
+    }
+    fun touch() { touchedAt = System.currentTimeMillis(); controls = true }
+
+    Box(
+        modifier
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                if (controls) controls = false else touch()
+            }
+    ) {
+        VideoSurface(player, now, Modifier.fillMaxSize(), showAudioIcon = !controls)
+
+        if (ui.buffering && !controls) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Obsidian.Progress, strokeWidth = 3.dp)
+        }
+        ui.error?.let { msg ->
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(msg, color = Obsidian.Text, fontSize = 14.sp)
+                ObsidianTextAction("Retry", { player.prepare(); player.play() })
+            }
+        }
+
+        if (controls && ui.error == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+            )
+            // center controls take the space above the bottom bar, so they never overlap it
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier,
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!now.detail.item.isLive) IconAction(Icons.Replay10, "Back 10 seconds", { touch(); player.seekBack() })
+                        Box(
+                            Modifier.size(64.dp).clip(RoundedCornerShape(32.dp)).background(Obsidian.Text.copy(alpha = 0.16f))
+                                .clickable { touch(); if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (ui.buffering) CircularProgressIndicator(Modifier.size(30.dp), color = Obsidian.Text, strokeWidth = 3.dp)
+                            else Icon(if (ui.isPlaying) Icons.Pause else Icons.Play, if (ui.isPlaying) "Pause" else "Play", tint = Obsidian.Text, modifier = Modifier.size(30.dp))
+                        }
+                        if (!now.detail.item.isLive) IconAction(Icons.Forward10, "Forward 10 seconds", { touch(); player.seekForward() })
+                    }
+                }
+                // bottom bar
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    if (!now.detail.item.isLive && ui.duration > 0) {
+                        SeekBar(
+                            fraction = ui.position.toFloat() / ui.duration,
+                            onSeeking = { touch() },
+                            onSeek = { f -> player.seekTo((f * ui.duration).toLong()) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (now.detail.item.isLive) "LIVE" else "${Format.clock(ui.position)} / ${Format.clock(ui.duration)}",
+                            color = if (now.detail.item.isLive) Obsidian.Error else Obsidian.Text, fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 6.dp).weight(1f)
+                        )
+                        if (!now.audioOnly && !now.detail.item.isLive) {
+                            ObsidianTextAction(now.quality ?: "Auto", { touch(); qualityOpen = !qualityOpen })
+                        }
+                        if (!now.detail.item.isLive) {
+                            IconAction(
+                                if (now.audioOnly) Icons.Video else Icons.Headphones,
+                                if (now.audioOnly) "Play video" else "Audio only",
+                                { touch(); PlayerHolder.setAudioOnly(!now.audioOnly) }
+                            )
+                        }
+                        IconAction(
+                            if (fullscreen) Icons.FullscreenExit else Icons.Fullscreen,
+                            if (fullscreen) "Exit fullscreen" else "Fullscreen",
+                            { touch(); onFullscreen(!fullscreen) }
+                        )
+                    }
+                }
+            }
+            if (qualityOpen) {
+                val cap = PlayerPrefs.qualityCap(context)
+                Column(
+                    Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 52.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Obsidian.Panel).padding(6.dp).width(140.dp)
+                ) {
+                    Text("Max quality", fontSize = 12.sp, color = Obsidian.TextMuted, modifier = Modifier.padding(8.dp))
+                    PlayerPrefs.CAPS.forEach { c ->
+                        Box(
+                            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp))
+                                .background(if (c == cap) Obsidian.Selected else Color.Transparent)
+                                .clickable {
+                                    PlayerPrefs.setQualityCap(context, c); qualityOpen = false; touch()
+                                    PlayerHolder.reloadForQuality()
+                                },
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text("${c}p", fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp),
+                                color = if (c == cap) Obsidian.Background else Obsidian.Text, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Thin seek bar (4 dp track, 32 dp touch height): tap or drag to seek; seeks on release. */
+@Composable
+fun SeekBar(fraction: Float, onSeeking: () -> Unit, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = (drag ?: fraction).coerceIn(0f, 1f)
+    Canvas(
+        modifier
+            .height(32.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { o -> onSeek((o.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f); onSeeking() },
+                    onDragEnd = { drag?.let(onSeek); drag = null },
+                    onDragCancel = { drag = null },
+                    onHorizontalDrag = { change, _ -> drag = (change.position.x / size.width).coerceIn(0f, 1f); onSeeking() }
+                )
+            }
+    ) {
+        val y = size.height / 2
+        val track = 4.dp.toPx()
+        drawLine(Obsidian.Track, Offset(0f, y), Offset(size.width, y), strokeWidth = track, cap = StrokeCap.Round)
+        drawLine(Obsidian.Selected, Offset(0f, y), Offset(size.width * shown, y), strokeWidth = track, cap = StrokeCap.Round)
+        drawCircle(Obsidian.Text, radius = (if (drag != null) 9.dp else 7.dp).toPx(), center = Offset(size.width * shown, y))
+    }
+}
+
+/** Bottom bar while something plays and its page is not on screen. */
+@Composable
+fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember { PlayerHolder.player(context) }
+    val ui = rememberPlayerUiState(player)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .background(Obsidian.Panel)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AsyncImage(
+            model = now.detail.item.thumbnailUrl, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(6.dp)).background(Obsidian.SubPanel)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(now.detail.item.title, fontSize = 13.sp, color = Obsidian.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            Text(
+                (if (now.audioOnly) "Audio only · " else "") + now.detail.item.channel,
+                fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconAction(if (ui.isPlaying) Icons.Pause else Icons.Play, if (ui.isPlaying) "Pause" else "Play", {
+            if (player.isPlaying) player.pause() else player.play()
+        })
+        IconAction(Icons.Close, "Stop", { PlayerHolder.stop() }, tint = Obsidian.TextMuted)
+    }
+}
