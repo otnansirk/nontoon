@@ -57,6 +57,9 @@ import io.github.otnansirk.nontoon.ui.components.ObsidianTextAction
 import io.github.otnansirk.nontoon.ui.components.ObsidianToggle
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
 import io.github.otnansirk.nontoon.update.UpdateChecker
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import io.github.otnansirk.nontoon.download.Downloads
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -71,6 +74,15 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
     var region by remember { mutableStateOf(Extractor.savedRegion(context)) }
     var regionOpen by remember { mutableStateOf(false) }
+    var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly(context)) }
+    var customFolder by remember { mutableStateOf(Downloads.folder(context) != null) }
+    var location by remember { mutableStateOf(Downloads.locationName(context)) }
+    // SD card / USB drive: the system folder picker; a "Nontoon Downloads" folder is made inside the chosen one
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null && runCatching { Downloads.setFolder(context, tree) }.isSuccess) {
+            customFolder = true; location = Downloads.locationName(context)
+        }
+    }
     var autoUpdate by remember { mutableStateOf(UpdateChecker.autoCheck(context)) }
     var iconChoice by remember { mutableStateOf(AppIcon.choice(context)) }
     val watched by history.watched.collectAsState()
@@ -164,6 +176,28 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                             fontSize = 13.sp, color = Obsidian.TextMuted
                         )
                         Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                    }
+                }
+
+                Section("DOWNLOADS")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label("Download only on Wi-Fi", "Saves mobile data; downloads wait for Wi-Fi", Modifier.weight(1f))
+                            ObsidianToggle(wifiOnly, { wifiOnly = it; Downloads.setWifiOnly(context, it) })
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val free = Downloads.freeBytes(context)
+                            Label(
+                                "Storage",
+                                location + if (free > 0) " · ${io.github.otnansirk.nontoon.ui.Format.size(free)} free" else "",
+                                Modifier.weight(1f)
+                            )
+                            if (customFolder) ObsidianTextAction("Use internal", {
+                                Downloads.setFolder(context, null); customFolder = false; location = Downloads.locationName(context)
+                            })
+                            ObsidianTextAction("Change", { pickFolder.launch(null) })
+                        }
                     }
                 }
 

@@ -9,6 +9,7 @@ sealed interface Screen {
     data class Video(val item: VideoItem) : Screen
     data object Settings : Screen
     data object History : Screen
+    data object Downloads : Screen
 }
 
 /** Tiny back stack; no navigation library needed for three screens. */

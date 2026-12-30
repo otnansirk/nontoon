@@ -31,6 +31,9 @@ import io.github.otnansirk.nontoon.data.SkipSegment
 import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.data.VideoTrack
+import io.github.otnansirk.nontoon.download.Download
+import io.github.otnansirk.nontoon.download.Downloads
+import androidx.media3.datasource.DefaultDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +56,8 @@ data class NowPlaying(
     val autoAudio: Boolean = false,
     /** Playing the HLS manifest (adaptive; audio-only = video track switched off, no reload). */
     val hls: Boolean = false,
+    /** Playing the downloaded file (audio-only = video track switched off, no reload). */
+    val offline: Boolean = false,
 )
 
 /**
@@ -125,7 +130,32 @@ object PlayerHolder {
             recoverStage = 0
             loadSegments(context, detail)
         }
+        // Downloaded: always the local file (works offline, no data). An audio-only download is used for video
+        // too when there is no connection.
+        val dl = Downloads.done(detail.item.url)
+        if (dl != null && (audioOnly || !dl.request.audioOnly || !online(context))) {
+            playLocal(context, detail, dl, audioOnly || dl.request.audioOnly, startMs)
+            return
+        }
         play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null)
+    }
+
+    private fun playLocal(context: Context, detail: VideoDetail, dl: Download, audioOnly: Boolean, startMs: Long) {
+        val p = player(context)
+        ensureService()
+        val uri = dl.uri ?: return
+        val source = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appContext))
+            .createMediaSource(mediaItem(detail).buildUpon().setUri(uri).build())
+        applyTracks(p, videoOff = audioOnly)
+        _now.value = NowPlaying(detail, audioOnly, if (dl.request.audioOnly) null else "${dl.request.height}p", offline = true)
+        p.setMediaSource(source, startMs.coerceAtLeast(0))
+        p.prepare()
+        p.play()
+        startSaving()
+    }
+
+    private fun online(context: Context): Boolean {
+        return io.github.otnansirk.nontoon.data.Network.online.value
     }
 
     private fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long, useHls: Boolean) {
@@ -155,6 +185,19 @@ object PlayerHolder {
         val n = _now.value ?: return
         val p = exo ?: return
         if (n.audioOnly == audioOnly) { if (!auto) _now.value = n.copy(autoAudio = false); return }
+        if (n.offline) {
+            val dl = Downloads.done(n.detail.item.url)
+            if (dl != null && dl.request.audioOnly && !audioOnly) {
+                // Only the sound was downloaded: stream the video when online
+                if (online(appContext) && (n.detail.video.isNotEmpty() || n.detail.hlsUrl != null)) {
+                    play(appContext, n.detail, false, p.currentPosition, useHls = n.detail.hlsUrl != null)
+                }
+                return
+            }
+            applyTracks(p, videoOff = audioOnly)
+            _now.value = n.copy(audioOnly = audioOnly, autoAudio = auto && audioOnly)
+            return
+        }
         if (n.hls) {
             applyTracks(p, videoOff = audioOnly)
             _now.value = n.copy(audioOnly = audioOnly, autoAudio = auto && audioOnly)
@@ -173,7 +216,7 @@ object PlayerHolder {
     fun reloadForQuality() {
         val n = _now.value ?: return
         val p = exo ?: return
-        if (n.hls) { applyTracks(p, videoOff = n.audioOnly); return }
+        if (n.hls || n.offline) { applyTracks(p, videoOff = n.audioOnly); return }
         if (n.audioOnly) return
         val pos = p.currentPosition
         val source = buildSource(n.detail, false) ?: return
@@ -268,7 +311,16 @@ object PlayerHolder {
         val url = n.detail.item.url
         val pos = exo?.currentPosition ?: 0
         val failed = (error.cause as? HttpDataSource.InvalidResponseCodeException)
-        android.util.Log.w("Nontoon", "playback error stage=$recoverStage hls=${n.hls} http=${failed?.responseCode}")
+        android.util.Log.w("Nontoon", "playback error stage=$recoverStage hls=${n.hls} offline=${n.offline} http=${failed?.responseCode}")
+        if (n.offline) {
+            // Local file unreadable (e.g. the USB drive was taken out): stream it instead when possible
+            scope.launch {
+                runCatching { VideoRepository.detail(url, fresh = true) }.onSuccess { fresh ->
+                    if (_now.value?.detail?.item?.url == url) play(appContext, fresh, n.audioOnly, pos, useHls = fresh.hlsUrl != null)
+                }
+            }
+            return
+        }
         when (recoverStage) {
             0 -> {
                 recoverStage = 1
@@ -303,7 +355,13 @@ object PlayerHolder {
         if (detail.item.isLive || !PlayerPrefs.sponsorBlock(context.applicationContext)) return
         val url = detail.item.url
         segmentJob = scope.launch {
-            val found = SponsorBlock.segments(url)
+            // Saved with a download (works offline); otherwise ask SponsorBlock
+            val found = Downloads.done(url)?.segments?.let { saved ->
+                runCatching {
+                    val arr = org.json.JSONArray(saved)
+                    (0 until arr.length()).map { i -> arr.getJSONObject(i).let { SkipSegment(it.getLong("s"), it.getLong("e"), it.getString("c")) } }
+                }.getOrNull()
+            } ?: SponsorBlock.segments(url)
             if (found.isEmpty() || _now.value?.detail?.item?.url != url) return@launch
             segments = found
             skipJob = scope.launch {

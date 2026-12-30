@@ -57,6 +57,8 @@ import io.github.otnansirk.nontoon.ui.components.VideoRow
 import io.github.otnansirk.nontoon.ui.components.asNontoon
 import io.github.otnansirk.nontoon.ui.components.userText
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import io.github.otnansirk.nontoon.download.Downloads
+import io.github.otnansirk.nontoon.ui.components.DownloadAction
 
 /**
  * Video page: starts playing as soon as the stream info is in; player on top, title and meta, related videos
@@ -80,20 +82,36 @@ fun VideoScreen(
     val audioFirst = PlayerPrefs.audioFirst(LocalContext.current)
     var autoplayed by remember(item.url) { mutableStateOf(false) }
 
+    // Sound only when asked, or when there is no picture at all (an audio-only download and nothing to stream)
+    fun startAudio(d: VideoDetail): Boolean {
+        val dl = Downloads.done(item.url)
+        return audioFirst || (d.video.isEmpty() && d.hlsUrl == null && (dl == null || dl.request.audioOnly))
+    }
+
     LaunchedEffect(item.url, attempt) {
         error = null
+        // Downloaded: play the file right away (works offline); the page info below still loads when online
+        val dl = Downloads.done(item.url)
+        if (dl != null && detail == null) {
+            val offline = VideoDetail(dl.item, "", -1, emptyList(), emptyList(), null, emptyList())
+            detail = offline
+            if (!autoplayed && PlayerHolder.now.value?.detail?.item?.url != item.url) {
+                autoplayed = true
+                onPlay(offline, startAudio(offline))
+            }
+        }
         runCatching { VideoRepository.detail(item.url) }
             .onSuccess { d ->
                 detail = d
                 // Play right away (like the site), unless this video is already the one in the player
                 if (!autoplayed && PlayerHolder.now.value?.detail?.item?.url != item.url) {
                     autoplayed = true
-                    onPlay(d, audioFirst || (d.video.isEmpty() && d.hlsUrl == null))
+                    onPlay(d, startAudio(d))
                 }
             }
-            .onFailure { error = it.asNontoon() }
+            .onFailure { if (dl == null) error = it.asNontoon() }
     }
-    val play: (VideoDetail) -> Unit = { d -> onPlay(d, audioFirst || (d.video.isEmpty() && d.hlsUrl == null)) }
+    val play: (VideoDetail) -> Unit = { d -> onPlay(d, startAudio(d)) }
 
     val shown = detail?.item ?: item
     val related = detail?.related.orEmpty()
@@ -156,6 +174,7 @@ private fun Main(
     }
     Text(item.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, lineHeight = 22.sp)
     Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted)
+    DownloadAction(detail?.takeIf { it.audio.isNotEmpty() }, item.url)
     when {
         error != null -> {
             val (t, b) = error.userText()

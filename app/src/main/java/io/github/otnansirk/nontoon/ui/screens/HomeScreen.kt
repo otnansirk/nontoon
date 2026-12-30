@@ -76,6 +76,38 @@ private const val HOME = "home"
 private val TOP_BAR = 56.dp
 private val PILL_ROW = 60.dp
 private val HEADER = TOP_BAR + PILL_ROW
+private val OFFLINE_STRIP = 52.dp
+
+/** Shown only while there is no connection; goes away by itself. */
+@Composable
+private fun OfflineStrip(onDownloads: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(OFFLINE_STRIP).padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Obsidian.Panel).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Offline · only downloaded videos can play", fontSize = 13.sp, color = Obsidian.Text,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        ObsidianTextAction("Downloads", onDownloads)
+    }
+}
+
+/** Offline and the feed couldn't load: the downloaded videos instead. */
+@Composable
+private fun OfflineDownloads(top: Dp, onOpen: (VideoItem) -> Unit) {
+    val all by io.github.otnansirk.nontoon.download.Downloads.list.collectAsState()
+    val done = all.filter { it.state == io.github.otnansirk.nontoon.download.DlState.DONE }.map { it.item }
+    if (done.isEmpty()) Box(Modifier.fillMaxSize().padding(top = top)) {
+        MessageState("You're offline", "Downloaded videos play without a connection. Download a video when you're back online.")
+    } else VideoGrid(done, onOpen, top = top, header = {
+        Text(
+            "DOWNLOADED", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.TextMuted,
+            modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
+        )
+    })
+}
 
 /**
  * Home: logo + actions on top, a row of glass feed shortcuts ("+", Home, Music, Live, Podcast, custom feeds)
@@ -89,6 +121,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onOpen: (VideoItem) -> Unit,
     onHistory: () -> Unit,
+    onDownloads: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val list by feeds.feeds.collectAsState()
@@ -97,11 +130,13 @@ fun HomeScreen(
     var armed by remember { mutableStateOf<String?>(null) } // feed showing its remove mark after a long press
     LaunchedEffect(armed) { if (armed != null) { delay(4_000); armed = null } }
     if (selected != HOME && list.none { it.id == selected }) selected = HOME
+    val online by io.github.otnansirk.nontoon.data.Network.online.collectAsState()
+    val top = if (online) HEADER else HEADER + OFFLINE_STRIP
 
     Box(Modifier.fillMaxSize()) {
         val current = list.firstOrNull { it.id == selected }
-        if (current == null) ForYou(history, feed, onOpen)
-        else QueryFeed(current, onOpen)
+        if (current == null) ForYou(history, feed, onOpen, top)
+        else QueryFeed(current, onOpen, top)
 
         Column(
             Modifier.fillMaxWidth().background(
@@ -118,6 +153,7 @@ fun HomeScreen(
                 NontoonLogo()
                 Box(Modifier.weight(1f))
                 IconAction(Icons.Search, "Search", onSearch)
+                IconAction(Icons.Download, "Downloads", onDownloads)
                 IconAction(Icons.History, "History", onHistory)
                 IconAction(Icons.Settings, "Settings", onSettings)
             }
@@ -142,6 +178,7 @@ fun HomeScreen(
                     )
                 }
             }
+            if (!online) OfflineStrip(onDownloads)
         }
 
         UpdateBanner(
@@ -193,7 +230,8 @@ private fun UpdateBanner(modifier: Modifier) {
 }
 
 @Composable
-private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoItem) -> Unit) {
+private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoItem) -> Unit, top: Dp) {
+    val online by io.github.otnansirk.nontoon.data.Network.online.collectAsState()
     val watched by history.watched.collectAsState()
     var items by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -213,16 +251,20 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
     LaunchedEffect(Unit) { if (items.isEmpty()) items = feed.cached() }
     LaunchedEffect(newestWatched) { if (hasHistory) refresh() else items = emptyList() }
 
+    // Back online after an offline start: load the feed
+    LaunchedEffect(online) { if (online && hasHistory && error != null) refresh() }
+
     when {
-        !hasHistory -> Padded {
+        !online && items.isEmpty() -> OfflineDownloads(top, onOpen)
+        !hasHistory -> Padded(top) {
             MessageState("Try searching to get started", "Start watching videos to help us build a feed of videos that you'll love.")
         }
-        items.isEmpty() && loading -> Padded { Loading() }
-        items.isEmpty() && error != null -> Padded {
+        items.isEmpty() && loading -> Padded(top) { Loading() }
+        items.isEmpty() && error != null -> Padded(top) {
             val (t, b) = error!!.userText()
             MessageState(t, b, "Try again", { refresh() })
         }
-        else -> VideoGrid(items, onOpen, top = HEADER, footer = {
+        else -> VideoGrid(items, onOpen, top = top, footer = {
             Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
                 else ObsidianTextAction("Refresh feed", { refresh() })
@@ -239,7 +281,8 @@ private object FeedResults {
 }
 
 @Composable
-private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
+private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
+    val online by io.github.otnansirk.nontoon.data.Network.online.collectAsState()
     val key = "${feed.query}|${feed.live}|${io.github.otnansirk.nontoon.data.Extractor.country}"
     var items by remember(key) { mutableStateOf(FeedResults.map[key]?.items.orEmpty()) }
     var next by remember(key) { mutableStateOf(FeedResults.map[key]?.next) }
@@ -247,6 +290,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
     var loadingMore by remember(key) { mutableStateOf(false) }
     var attempt by remember(key) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(online) { if (online && error != null) attempt++ }
 
     LaunchedEffect(key, attempt) {
         val cached = FeedResults.map[key]
@@ -263,12 +307,13 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
     }
 
     when {
-        error != null -> Padded {
+        !online && items.isEmpty() -> OfflineDownloads(top, onOpen)
+        error != null -> Padded(top) {
             val (t, b) = error!!.userText()
             MessageState(t, b, "Try again", { attempt++ })
         }
-        items.isEmpty() -> Padded { Loading() }
-        else -> VideoGrid(items, onOpen, top = HEADER, onNearEnd = {
+        items.isEmpty() -> Padded(top) { Loading() }
+        else -> VideoGrid(items, onOpen, top = top, onNearEnd = {
             val token = next ?: return@VideoGrid
             if (loadingMore) return@VideoGrid
             loadingMore = true
@@ -284,8 +329,8 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
 }
 
 @Composable
-private fun Padded(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(top = HEADER)) { content() }
+private fun Padded(top: Dp, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(top = top)) { content() }
 }
 
 @Composable

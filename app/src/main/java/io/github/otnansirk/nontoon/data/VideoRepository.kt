@@ -122,14 +122,20 @@ object VideoRepository {
         val progressiveVideo = (videoStreams.map { it to false } + videoOnlyStreams.map { it to true })
             .filter { (s, _) -> s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && s.content.isNotEmpty() }
             .map { (s, videoOnly) ->
-                VideoTrack(s.content, s.height.coerceAtLeast(0), s.resolution.orEmpty(), s.format?.mimeType, videoOnly)
+                VideoTrack(
+                    s.content, s.height.coerceAtLeast(0), s.resolution.orEmpty(), s.format?.mimeType, videoOnly,
+                    codec = s.codec, sizeBytes = sizeOf(s.itagItem?.contentLength, s.content), bitrate = s.bitrate,
+                )
             }
-            // per height prefer MP4 (hardware decoders on old HUs) over WebM
-            .sortedWith(compareByDescending<VideoTrack> { it.height }.thenBy { if (it.mimeType == "video/mp4") 0 else 1 })
+            // per height prefer H.264 (hardware decoders on old HUs, and MP4 muxing for downloads), then MP4, then WebM
+            .sortedWith(
+                compareByDescending<VideoTrack> { it.height }
+                    .thenBy { if (it.h264) 0 else if (it.mimeType == "video/mp4") 1 else 2 }
+            )
             .distinctBy { it.height to it.videoOnly }
         val progressiveAudio = audioStreams
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.content.isNotEmpty() }
-            .map { AudioTrack(it.content, it.averageBitrate, it.format?.mimeType) }
+            .map { AudioTrack(it.content, it.averageBitrate, it.format?.mimeType, sizeOf(it.itagItem?.contentLength, it.content)) }
             .sortedByDescending { it.bitrateKbps }
         return VideoDetail(
             item = VideoItem(
@@ -146,6 +152,12 @@ object VideoRepository {
             related = relatedItems.orEmpty().toVideoItems().distinctBy { it.url },
         )
     }
+
+    /** Stream size from the itag info, else from the URL's "clen" parameter; -1 when unknown. */
+    private fun sizeOf(itagLength: Long?, url: String): Long =
+        itagLength?.takeIf { it > 0 }
+            ?: Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()
+            ?: -1
 
     // --- errors ----------------------------------------------------------------------------------------------
 

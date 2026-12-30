@@ -33,12 +33,18 @@ data class VideoTrack(
     val label: String,              // "720p", "1080p60"
     val mimeType: String?,
     val videoOnly: Boolean,         // true = needs a separate audio track
-)
+    val codec: String? = null,      // "avc1.4d401f" (H.264), "vp9", "av01..."
+    val sizeBytes: Long = -1,       // -1 = unknown
+    val bitrate: Int = 0,           // bits per second, 0 = unknown
+) {
+    val h264: Boolean get() = codec?.startsWith("avc") == true
+}
 
 data class AudioTrack(
     val url: String,
     val bitrateKbps: Int,
     val mimeType: String?,
+    val sizeBytes: Long = -1,       // -1 = unknown
 )
 
 data class VideoDetail(

@@ -10,6 +10,13 @@ object Format {
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
+    /** "310 MB", "1.2 GB"; empty when [known] is false. */
+    fun size(bytes: Long, known: Boolean = bytes > 0): String = when {
+        !known -> ""
+        bytes >= 1L shl 30 -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1L shl 30).toDouble())
+        else -> "${(bytes + (1 shl 19)) / (1 shl 20)} MB"
+    }
+
     fun clock(ms: Long): String {
         val sec = (ms / 1000).coerceAtLeast(0)
         val h = sec / 3600; val m = (sec % 3600) / 60; val s = sec % 60

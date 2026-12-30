@@ -18,6 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +44,7 @@ import io.github.otnansirk.nontoon.ui.theme.Obsidian
 /** 16:9 thumbnail with a duration (or LIVE) badge. */
 @Composable
 fun Thumbnail(item: VideoItem, modifier: Modifier = Modifier, progress: Float = 0f) {
+    val downloaded = rememberDownloaded(item.url)
     Box(
         modifier
             .aspectRatio(16f / 9f)
@@ -47,7 +52,7 @@ fun Thumbnail(item: VideoItem, modifier: Modifier = Modifier, progress: Float = 
             .background(Obsidian.SubPanel)
     ) {
         AsyncImage(
-            model = item.thumbnailUrl,
+            model = downloaded?.item?.thumbnailUrl ?: item.thumbnailUrl, // saved copy works offline
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -67,6 +72,13 @@ fun Thumbnail(item: VideoItem, modifier: Modifier = Modifier, progress: Float = 
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
+        if (downloaded != null) {
+            Icon(
+                io.github.otnansirk.nontoon.ui.Icons.Download, "Downloaded", tint = Obsidian.Text,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                    .background(Obsidian.Background.copy(alpha = 0.82f)).padding(3.dp).size(16.dp)
+            )
+        }
         if (progress > 0.01f) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(min = 3.dp).background(Obsidian.Track)) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).heightIn(min = 3.dp).background(Obsidian.Selected))
@@ -78,11 +90,14 @@ fun Thumbnail(item: VideoItem, modifier: Modifier = Modifier, progress: Float = 
 /** Grid card: thumbnail on top, two-line title, meta line. */
 @Composable
 fun VideoCard(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float = 0f) {
+    val playable = rememberPlayable(item.url)
+    val tap = offlineAwareClick(playable, onClick)
     Column(
         modifier
+            .alpha(if (playable) 1f else 0.4f)
             .prefetchOnTouch(item.url)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = tap)
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -96,19 +111,22 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifie
             overflow = TextOverflow.Ellipsis,
             lineHeight = 18.sp
         )
-        Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (playable) Format.meta(item) else "Not downloaded", fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Compact row: small thumbnail left, text right (related list, history on narrow screens). */
 @Composable
 fun VideoRow(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val playable = rememberPlayable(item.url)
+    val tap = offlineAwareClick(playable, onClick)
     Row(
         modifier
+            .alpha(if (playable) 1f else 0.4f)
             .prefetchOnTouch(item.url)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = tap)
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -118,8 +136,33 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier
                 item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp
             )
-            Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (playable) Format.meta(item) else "Not downloaded", fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** Finished download of [url] (file present), or null. Recomposes when the download list changes. */
+@Composable
+fun rememberDownloaded(url: String): io.github.otnansirk.nontoon.download.Download? {
+    val list by io.github.otnansirk.nontoon.download.Downloads.list.collectAsState()
+    return remember(list, url) {
+        list.firstOrNull { it.item.url == url && it.state == io.github.otnansirk.nontoon.download.DlState.DONE }
+    }
+}
+
+/** False only when the device is offline and this video isn't downloaded. */
+@Composable
+fun rememberPlayable(url: String): Boolean {
+    val online by io.github.otnansirk.nontoon.data.Network.online.collectAsState()
+    return online || rememberDownloaded(url) != null
+}
+
+/** Offline + not downloaded: a short note instead of opening a page that can't play. */
+@Composable
+fun offlineAwareClick(playable: Boolean, onClick: () -> Unit): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return if (playable) onClick else {
+        { android.widget.Toast.makeText(context, "You're offline. This video isn't downloaded.", android.widget.Toast.LENGTH_SHORT).show() }
     }
 }
 
