@@ -124,8 +124,16 @@ GPL-3.0 notice, credits, `api.pipepipe.dev` disclosure, "not affiliated"; no sou
    (`RecognizerIntent`, no mic permission); hidden when the device has no recognizer.
 4. Release workflow fails when the signing secrets are missing (an unsigned APK would be offered by the update check).
 
+### Phase 7: app icon ☑ (2026-12-30, checked on phone)
+Owner's 4 icons (green-screen JPEGs in `docs/icons/`) keyed to transparent PNGs: launcher foregrounds 432 px
+(`ic_fg_*`, logo 224 px wide, on a **white** adaptive background like the YouTube icon; some launchers fill a
+transparent background with black, which hid the black box) and 144 px logos (`logo_*`). Settings →
+Appearance → App icon (Auto / Black / Red / Black Obsidian / Red Obsidian); `<activity-alias>` per icon, switched
+in `MainActivity.onStop`. To regenerate after editing the sources: key out the green, crop, logo 224 px wide on a
+432 px canvas.
+
 ### Later
-Local subscriptions, autoplay next, chapters, captions, app icon.
+Local subscriptions, autoplay next, chapters, captions.
 
 ## Open questions (ask the owner)
 

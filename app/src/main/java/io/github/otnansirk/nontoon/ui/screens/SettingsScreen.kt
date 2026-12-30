@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.otnansirk.nontoon.BuildConfig
+import io.github.otnansirk.nontoon.ui.AppIcon
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import io.github.otnansirk.nontoon.data.Extractor
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +71,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
     var region by remember { mutableStateOf(Extractor.savedRegion(context)) }
     var regionOpen by remember { mutableStateOf(false) }
+    var iconChoice by remember { mutableStateOf(AppIcon.choice(context)) }
     val watched by history.watched.collectAsState()
     val searches by history.searches.collectAsState()
 
@@ -121,6 +127,26 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                             Modifier.weight(1f)
                         )
                         ObsidianToggle(sponsorBlock, { sponsorBlock = it; PlayerPrefs.setSponsorBlock(context, it) })
+                    }
+                }
+
+                Section("APPEARANCE")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Label("App icon", "Auto: black in dark mode, red in light mode. Changes after you leave the app.")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            IconChoice("Auto", iconChoice == AppIcon.AUTO, Modifier.weight(1f), { iconChoice = AppIcon.AUTO; AppIcon.setChoice(context, AppIcon.AUTO) }) {
+                                Box(Modifier.size(width = 44.dp, height = 30.dp)) {
+                                    Image(painterResource(AppIcon.RED.logo), null, Modifier.height(20.dp).align(Alignment.BottomEnd))
+                                    Image(painterResource(AppIcon.BLACK.logo), null, Modifier.height(20.dp).align(Alignment.TopStart))
+                                }
+                            }
+                            AppIcon.entries.forEach { icon ->
+                                IconChoice(icon.label, iconChoice == icon.key, Modifier.weight(1f), { iconChoice = icon.key; AppIcon.setChoice(context, icon.key) }) {
+                                    Image(painterResource(icon.logo), null, Modifier.height(26.dp))
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -197,6 +223,27 @@ private fun LicencesPage(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** One app icon option: preview + name; the selected one gets a lighter tile. */
+@Composable
+private fun IconChoice(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit, preview: @Composable () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Obsidian.Selected.copy(alpha = 0.22f) else Obsidian.Track)
+            .clickable(onClick = onClick)
+            .heightIn(min = 88.dp)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+    ) {
+        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) { preview() }
+        Text(
+            label, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
+            color = if (selected) Obsidian.Text else Obsidian.TextMuted,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 

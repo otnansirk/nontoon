@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
         if (now != null && !now.audioOnly && PlayerHolder.player?.playWhenReady == true && !isChangingConfigurations) {
             PlayerHolder.setAudioOnly(true, auto = true)
         }
+        // Apply a changed app icon (or the dark/light "Auto" icon) only once the app is out of sight
+        if (!isChangingConfigurations) io.github.otnansirk.nontoon.ui.AppIcon.apply(this)
     }
 
     override fun onStart() {
