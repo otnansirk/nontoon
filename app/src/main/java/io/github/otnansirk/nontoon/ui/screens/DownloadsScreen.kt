@@ -55,9 +55,12 @@ fun DownloadsScreen(onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
             IconAction(Icons.Back, "Back", onBack)
             Column(Modifier.padding(start = 4.dp).weight(1f)) {
                 Text("Downloads", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text)
+                // "1.2 GB/67.0 GB free": what the downloads take vs. what is left (the first can exceed the second)
                 val free = Downloads.freeBytes(context)
+                val used = list.filter { it.state == DlState.DONE }.sumOf { it.totalBytes.coerceAtLeast(0) }
+                val usedText = if (used > 0) Format.size(used) else "0 MB"
                 Text(
-                    Downloads.locationName(context) + if (free > 0) " · ${Format.size(free)} free" else "",
+                    if (free > 0) "$usedText/${Format.size(free)} free" else "$usedText downloaded",
                     fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
