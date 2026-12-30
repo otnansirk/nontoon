@@ -1,6 +1,7 @@
 package io.github.otnansirk.nontoon.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,16 +83,26 @@ private val OFFLINE_STRIP = 52.dp
 /** Shown only while there is no connection; goes away by itself. */
 @Composable
 private fun OfflineStrip(onDownloads: () -> Unit) {
+    // "downloaded" is the link to the Downloads screen (underlined, brighter); the whole strip is the touch target
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = Obsidian.Text)); append("Offline"); pop()
+        append("  only ")
+        pushStyle(androidx.compose.ui.text.SpanStyle(
+            color = Obsidian.Text, fontWeight = FontWeight.Medium,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+        )); append("downloaded"); pop()
+        append(" videos can play")
+    }
     Row(
         Modifier.fillMaxWidth().height(OFFLINE_STRIP).padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Obsidian.Panel).padding(start = 14.dp, end = 4.dp),
+            .clip(RoundedCornerShape(12.dp)).background(Obsidian.Panel)
+            .clickable(onClick = onDownloads).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "Offline · only downloaded videos can play", fontSize = 13.sp, color = Obsidian.Text,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            text, fontSize = 13.sp, color = Obsidian.TextMuted,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
-        ObsidianTextAction("Downloads", onDownloads)
     }
 }
 
@@ -264,12 +276,14 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
             val (t, b) = error!!.userText()
             MessageState(t, b, "Try again", { refresh() })
         }
-        else -> VideoGrid(items, onOpen, top = top, footer = {
-            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
-                else ObsidianTextAction("Refresh feed", { refresh() })
-            }
-        })
+        else -> PullToReload(loading, { refresh() }, top) {
+            VideoGrid(items, onOpen, top = top, footer = {
+                Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
+                    else ObsidianTextAction("Refresh feed", { refresh() })
+                }
+            })
+        }
     }
 }
 
@@ -289,6 +303,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
     var error by remember(key) { mutableStateOf<NontoonError?>(null) }
     var loadingMore by remember(key) { mutableStateOf(false) }
     var attempt by remember(key) { mutableIntStateOf(0) }
+    var reloading by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(online) { if (online && error != null) attempt++ }
 
@@ -304,6 +319,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
                 FeedResults.map[key] = FeedResults.Entry(it.items, it.next, System.currentTimeMillis())
             }
             .onFailure { if (items.isEmpty()) error = it.asNontoon() }
+        reloading = false
     }
 
     when {
@@ -313,7 +329,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
             MessageState(t, b, "Try again", { attempt++ })
         }
         items.isEmpty() -> Padded(top) { Loading() }
-        else -> VideoGrid(items, onOpen, top = top, onNearEnd = {
+        else -> PullToReload(reloading, { reloading = true; attempt++ }, top) { VideoGrid(items, onOpen, top = top, onNearEnd = {
             val token = next ?: return@VideoGrid
             if (loadingMore) return@VideoGrid
             loadingMore = true
@@ -324,8 +340,29 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
                 }
                 loadingMore = false
             }
-        })
+        }) }
     }
+}
+
+/** Pull down to reload, with the Nontoon infinity mark as the indicator (fills while pulling, runs while loading). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PullToReload(refreshing: Boolean, onRefresh: () -> Unit, top: Dp, content: @Composable () -> Unit) {
+    val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing, onRefresh = onRefresh, state = state, modifier = Modifier.fillMaxSize(),
+        indicator = {
+            val pull = state.distanceFraction
+            val shown = if (refreshing) 1f else pull.coerceIn(0f, 1f)
+            if (shown > 0f) Box(
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = top - 8.dp)
+                    .graphicsLayer { translationY = (shown * 24.dp.toPx()); alpha = shown }
+                    .clip(RoundedCornerShape(22.dp)).background(Obsidian.Panel)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) { io.github.otnansirk.nontoon.ui.components.InfinityLoader(pull, refreshing) }
+        },
+    ) { content() }
 }
 
 @Composable

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +76,49 @@ fun Splash(onDone: () -> Unit) {
                 drawPath(play, Color.White, style = Stroke(10f, join = StrokeJoin.Round))
                 drawPath(play, Color.White)
             }
+        }
+    }
+}
+
+/**
+ * The same mark as a small loader (pull to refresh): [progress] fills the ring while pulling; when [spinning], a
+ * piece of the ring keeps running round the infinity until loading ends.
+ */
+@Composable
+fun InfinityLoader(progress: Float, spinning: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val icon = remember { AppIcon.current(context) }
+    val fill = if (icon == AppIcon.RED || icon == AppIcon.RED_OBSIDIAN) Color(0xFFFF1E1E) else Color.White
+    val ring = remember { infinityPath() }
+    val measure = remember { PathMeasure().apply { setPath(ring, false) } }
+    val part = remember { Path() }
+    val run = androidx.compose.animation.core.rememberInfiniteTransition(label = "loader")
+    val head by run.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "head"
+    )
+    val play = remember { Path().apply { moveTo(416f, 106f); lineTo(493f, 149.5f); lineTo(416f, 193f); close() } }
+    Canvas(modifier.size(width = 56.dp, height = 28.dp)) {
+        val k = size.width / W
+        scale(k, k, pivot = Offset.Zero) {
+            translate(W / 2, H / 2) {
+                drawPath(ring, Color.White.copy(alpha = 0.16f), style = Stroke(STROKE, join = StrokeJoin.Round))
+                val len = measure.length
+                part.reset()
+                if (spinning) {
+                    // a third of the ring, wrapping round the end of the path
+                    val start = head * len
+                    val end = start + len / 3
+                    measure.getSegment(start, minOf(end, len), part, true)
+                    if (end > len) measure.getSegment(0f, end - len, part, true)
+                } else measure.getSegment(0f, len * progress.coerceIn(0f, 1f), part, true)
+                drawPath(part, fill, style = Stroke(STROKE, join = StrokeJoin.Round))
+            }
+            drawRoundRect(Color.White, Offset(112f, 106f), Size(27f, 87f), CornerRadius(7f))
+            drawRoundRect(Color.White, Offset(160f, 106f), Size(27f, 87f), CornerRadius(7f))
+            drawPath(play, Color.White, style = Stroke(10f, join = StrokeJoin.Round))
+            drawPath(play, Color.White)
         }
     }
 }

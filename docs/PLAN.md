@@ -156,6 +156,11 @@ SIM and with an en-US language) → language → ID; detected on the device only
 The built-in Music / Live / Podcast pills quietly search "<keyword> <country name>" (`Extractor.localize`, not for the
 US); custom feeds keep their own keyword. "Home" (For you) stays based on the user's own history.
 
+### Pull to reload ☑ (2026-12-31)
+Home feeds (Home, Music, Live, Podcast, custom) reload on pull-down. The indicator is the Nontoon mark
+(`InfinityLoader` in `ui/components/Splash.kt`): the ring fills while pulling and a piece runs round the infinity
+while loading (red for the red icons, white otherwise).
+
 ### Offline downloads ☑ (2026-12-30, checked on phone)
 Download button under the video title → dialog: Video (H.264 MP4 heights ≤1080p with sizes) or Audio only, plus
 the audio quality (MP4/AAC); last choice remembered. `download/DownloadService` (foreground, dataSync, wake + Wi-Fi
@@ -169,8 +174,8 @@ Downloading / Saving (no pause) / Paused / Failed / Downloaded. Thumbnail + Spon
 Home → download icon → Downloads screen (progress, pause/resume, delete, free space). Playback: a downloaded
 video always plays from the file (also with no connection; the page shows it at once and loads related videos
 when online); audio-only toggle works on the file; a missing file (USB removed) falls back to streaming.
-Offline (`data/Network.kt`, no network at all): Home shows a strip "Offline · only downloaded videos can play" with a
-Downloads button; video cards that aren't downloaded are dimmed ("Not downloaded", tap = short note); a feed that
+Offline (`data/Network.kt`, no network at all): Home shows a strip "**Offline** only downloaded videos can play"
+("downloaded" underlined = link to Downloads; the whole strip is tappable); video cards that aren't downloaded are dimmed ("Not downloaded", tap = short note); a feed that
 can't load shows the downloaded videos. Downloaded videos carry a small download mark and use the saved thumbnail
 everywhere. Thumbnails already seen come from Coil's disk cache offline.
 Not tested yet: a real offline run (airplane mode), pause/resume of a long download, a USB drive on the HU.
