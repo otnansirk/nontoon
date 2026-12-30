@@ -34,7 +34,8 @@ where the plan lives (`docs/PLAN.md`).
 | Logo / app icon (owner, 2026-12-30) | Owner's infinity-with-pause/play mark in 4 variants: Black, Red, Black Obsidian, Red Obsidian (sources in `docs/icons/`, green screen; generated PNGs in `res/drawable-nodpi/`). Settings → Appearance → App icon: **Auto** (default: Black in dark mode, Red in light mode) or any variant. One `<activity-alias>` per icon (`ui/AppIcon.kt`), applied in `MainActivity.onStop`. The Home logo shows the chosen variant. |
 | Video page | Playback starts automatically when the page opens (no Play button under the video); "Start as audio only" setting opens videos as sound. |
 | Streams | **HLS first** (segmented + adaptive: starts in ~2 s, fast resume deep into long videos; audio-only = video track off, no reload). Progressive files are the fallback (they sometimes return 403 on the first try). |
-| History storage | Small JSON file in app storage (`data/HistoryStore.kt`), not Room (keeps the app light) |
+| History storage | Small JSON file in app storage (`data/HistoryStore.kt`), not Room (keeps the app light); up to 2000 watches |
+| Account / sync (owner, 2026-12-31) | Still no account. The user's own history comes in through a **Google Takeout import** (read on the device, merged, nothing removed). No live sync with the account: the official API has no watch history and the cookie route risks the account. Next: local playlists + subscriptions (and their Takeout import), a Nontoon backup file for HU ↔ phone. |
 | UI language | English for now |
 
 ## 3. Rules that must never be broken

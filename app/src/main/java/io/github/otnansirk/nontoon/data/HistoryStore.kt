@@ -62,6 +62,23 @@ class HistoryStore(context: Context) {
         save()
     }
 
+    /**
+     * Merges imported watches (e.g. from Google Takeout) into the history without removing anything: a video already
+     * here keeps its saved position and details and takes the later watch time. Returns how many were new.
+     */
+    suspend fun importWatched(list: List<TakeoutImport.Watched>): Int {
+        val byUrl = _watched.value.associateBy { it.item.url }.toMutableMap()
+        var added = 0
+        for (w in list) {
+            val old = byUrl[w.item.url]
+            if (old == null) { byUrl[w.item.url] = WatchEntry(w.item, w.watchedAt); added++ }
+            else if (w.watchedAt > old.watchedAt) byUrl[w.item.url] = old.copy(watchedAt = w.watchedAt)
+        }
+        _watched.value = byUrl.values.sortedByDescending { it.watchedAt }.take(MAX_WATCH)
+        save()
+        return added
+    }
+
     suspend fun clearWatched() {
         _watched.value = emptyList()
         save()
@@ -89,7 +106,7 @@ class HistoryStore(context: Context) {
     }
 
     companion object {
-        const val MAX_WATCH = 300
+        const val MAX_WATCH = 2000 // room for an imported history; ~0.5 MB of JSON
         const val MAX_SEARCH = 30
     }
 }

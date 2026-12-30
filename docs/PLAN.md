@@ -156,6 +156,15 @@ SIM and with an en-US language) → language → ID; detected on the device only
 The built-in Music / Live / Podcast pills quietly search "<keyword> <country name>" (`Extractor.localize`, not for the
 US); custom feeds keep their own keyword. "Home" (For you) stays based on the user's own history.
 
+### Import watch history from Google Takeout ☑ (2026-12-31, parser unit-tested; real export not tried yet)
+Settings → Content → Personalize → Import from Google (own page, numbered steps): pick the Takeout .zip or the extracted `watch-history.json` / `.html` (any account
+language; folder names are matched loosely). `data/TakeoutImport.kt` reads it on the device (no network, no login):
+skips ads and removed videos, strips the "Watched …" prefix, keeps each video's latest watch, thumbnail from the video
+id. `HistoryStore.importWatched` merges without removing anything (a video already here keeps its position and takes
+the later time); watch history cap raised 300 → 2000. Home "For you" then grows from the merged history.
+Next (owner, 2026-12-31): local playlists + subscriptions, then import those from Takeout too; a Nontoon backup file
+for HU ↔ phone. Account login (PipePipe-style, age-restricted / members-only playback only) maybe later.
+
 ### Pull to reload ☑ (2026-12-31)
 Home feeds (Home, Music, Live, Podcast, custom) reload on pull-down. The indicator is the Nontoon mark
 (`InfinityLoader` in `ui/components/Splash.kt`): the ring fills while pulling and a piece runs round the infinity

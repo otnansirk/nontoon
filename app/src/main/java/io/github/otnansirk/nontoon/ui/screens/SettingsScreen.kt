@@ -66,7 +66,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     var licences by remember { mutableStateOf(false) }
+    var personalize by remember { mutableStateOf(false) }
     if (licences) { LicencesPage(onBack = { licences = false }); return }
+    if (personalize) { PersonalizePage(history, onBack = { personalize = false }); return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
@@ -177,13 +179,21 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                         )
                         Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
+                    ObsidianHairline()
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { personalize = true },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Label("Personalize", "Bring in your watch history for better recommendations", Modifier.weight(1f))
+                        Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                    }
                 }
 
                 Section("DOWNLOADS")
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Label("Download only on Wi-Fi", "Saves mobile data; downloads wait for Wi-Fi", Modifier.weight(1f))
+                            Label("Download only on Wi-Fi", "Saves mobile data, downloads wait for Wi-Fi", Modifier.weight(1f))
                             ObsidianToggle(wifiOnly, { wifiOnly = it; Downloads.setWifiOnly(context, it) })
                         }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +227,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Label("Check automatically", "Once a day; a banner on Home when a new version is out", Modifier.weight(1f))
+                            Label("Check automatically", "Once a day, with a banner on Home when a new version is out", Modifier.weight(1f))
                             ObsidianToggle(autoUpdate, { autoUpdate = it; UpdateChecker.setAutoCheck(context, it) })
                         }
                         UpdateRow()
@@ -229,6 +239,64 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                     InfoRow("Version", BuildConfig.VERSION_NAME)
                     ObsidianHairline()
                     LinkRow("License") { licences = true }
+                }
+            }
+        }
+    }
+}
+
+/** Personalize: bring the user's own history in (Google Takeout import). One tap away from Content. */
+@Composable
+private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    var importNote by remember { mutableStateOf<String?>(null) }
+    // Google Takeout watch history: read on the device and merged into ours (nothing removed)
+    val pickTakeout = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = true; importNote = "Importing…"
+        scope.launch {
+            val result = runCatching {
+                val name = uri.lastPathSegment?.lowercase()
+                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { io.github.otnansirk.nontoon.data.TakeoutImport.read(it, name) }.orEmpty()
+                }
+                if (list.isEmpty()) "No watch history found in that file" else {
+                    val added = history.importWatched(list)
+                    "Imported ${list.size} videos (${added} new, ${list.size - added} already here)"
+                }
+            }
+            importNote = result.getOrElse { "Couldn't read that file" }
+            importing = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.Back, "Back", onBack)
+            Text("Personalize", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label("Import from Google", "Your watch history from Google Takeout", Modifier.weight(1f))
+                            if (!importing) ObsidianTextAction("Import", { pickTakeout.launch(arrayOf("*/*")) })
+                        }
+                        Small("1. Open takeout.google.com and tap Deselect all")
+                        Small("2. Select YouTube and YouTube Music, with history only")
+                        Small("3. Export and download the .zip file")
+                        Small("4. Tap Import and pick the .zip (or the watch-history file inside it)")
+                        Small("It is read on this device only and added to your history. Nothing here is removed.")
+                        importNote?.let {
+                            Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                 }
             }
         }
@@ -254,7 +322,7 @@ private fun LicencesPage(onBack: () -> Unit) {
                         Text("Nontoon", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
                         Small(
                             "Free software under the GNU General Public License v3.0. It comes with ABSOLUTELY NO " +
-                                "WARRANTY; you may redistribute it under the terms of that licence."
+                                "WARRANTY. You may redistribute it under the terms of that licence."
                         )
                         Text("Credits", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
                         Small("PipePipeExtractor (GPL-3.0), based on NewPipeExtractor (GPL-3.0)")
@@ -264,7 +332,7 @@ private fun LicencesPage(onBack: () -> Unit) {
                         Small(
                             "No ads, no account, no tracking. Watch history stays on this device. Without a local " +
                                 "decoder, stream signatures are resolved by the PipePipe project's public service " +
-                                "(api.pipepipe.dev); it receives only those strings."
+                                "(api.pipepipe.dev), which receives only those strings."
                         )
                         Small("Not affiliated with any video platform.")
                     }
