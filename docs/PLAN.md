@@ -156,6 +156,25 @@ SIM and with an en-US language) → language → ID; detected on the device only
 The built-in Music / Live / Podcast pills quietly search "<keyword> <country name>" (`Extractor.localize`, not for the
 US); custom feeds keep their own keyword. "Home" (For you) stays based on the user's own history.
 
+### Offline downloads ☑ (2026-12-30, checked on phone)
+Download button under the video title → dialog: Video (H.264 MP4 heights ≤1080p with sizes) or Audio only, plus
+the audio quality (MP4/AAC); last choice remembered. `download/DownloadService` (foreground, dataSync, wake + Wi-Fi
+lock): one at a time, fresh URLs, 4 MB range requests into internal `download-parts/` (resumable). The site's
+streams are fragmented MP4, so `download/Fmp4.kt` joins video + audio by copying whole fragments (+ a sidx for
+seeking): a 1.5-hour video in ~2 s instead of minutes with MediaMuxer (kept as fallback). Audio only = the audio
+piece as .m4a. The joined file is then copied to the download folder. States: Queued / Waiting for Wi-Fi /
+Downloading / Saving (no pause) / Paused / Failed / Downloaded. Thumbnail + SponsorBlock segments saved with it. Storage: default
+`<app storage>/Nontoon Downloads`; Settings → Downloads → Storage → Change = system folder picker (SD / USB), a
+"Nontoon Downloads" folder is made inside. "Download only on Wi-Fi" on by default (waits, state "Waiting for Wi-Fi").
+Home → download icon → Downloads screen (progress, pause/resume, delete, free space). Playback: a downloaded
+video always plays from the file (also with no connection; the page shows it at once and loads related videos
+when online); audio-only toggle works on the file; a missing file (USB removed) falls back to streaming.
+Offline (`data/Network.kt`, no network at all): Home shows a strip "Offline · only downloaded videos can play" with a
+Downloads button; video cards that aren't downloaded are dimmed ("Not downloaded", tap = short note); a feed that
+can't load shows the downloaded videos. Downloaded videos carry a small download mark and use the saved thumbnail
+everywhere. Thumbnails already seen come from Coil's disk cache offline.
+Not tested yet: a real offline run (airplane mode), pause/resume of a long download, a USB drive on the HU.
+
 ### Later
 Local subscriptions, autoplay next, chapters, captions.
 

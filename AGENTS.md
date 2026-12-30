@@ -29,6 +29,7 @@ where the plan lives (`docs/PLAN.md`).
 | Licence | **GPL-3.0** (required: the extractor is GPL-3.0) |
 | Updates | In-app update check against **GitHub Releases of this repo**: automatic once a day (setting "Check automatically", on by default) → a banner on Home (Update / Later, once per version, never a dialog); manual check stays in Settings. Weekly GitHub Action bumps the extractor **and the patch version** in a PR; **merging that PR releases automatically** (`auto-release.yml` tags + builds; owner 2026-12-30). An extractor fix only reaches users through a new app release. |
 | Features v1 | Search, "For you" home, player, audio-only, history (+ optional SponsorBlock). Local subscriptions = later |
+| Downloads (owner, 2026-12-30) | Offline downloads with a video + audio quality choice (or audio only). Default folder "Nontoon Downloads" in the app's storage; Settings can move it to a picked folder (SD / USB). Wi-Fi only on by default. A downloaded video always plays from the file automatically (offline too). Code: `download/`. |
 | Home (2026-12-30) | Trending no longer exists on the site. Layout (owner, 2026-12-30): logo top-left, Search / History / Settings icons top-right; below it a row of fully rounded **glass pills** ("+", Home, Music, Live, Podcast, custom feeds) floating over the grid. **Home** = "For you" built on the device from related videos of the last watched videos (empty history → only the text "Try searching to get started" / "Start watching videos to help us build a feed of videos that you'll love."). Other pills are saved searches (`data/FeedStore.kt`; Live uses the site's "Live" filter; the built-in Music / Live / Podcast keywords get the country name added quietly, owner 2026-12-30); "+" adds one, long-press removes one. |
 | Logo / app icon (owner, 2026-12-30) | Owner's infinity-with-pause/play mark in 4 variants: Black, Red, Black Obsidian, Red Obsidian (sources in `docs/icons/`, green screen; generated PNGs in `res/drawable-nodpi/`). Settings → Appearance → App icon: **Auto** (default: Black in dark mode, Red in light mode) or any variant. One `<activity-alias>` per icon (`ui/AppIcon.kt`), applied in `MainActivity.onStop`. The Home logo shows the chosen variant. |
 | Video page | Playback starts automatically when the page opens (no Play button under the video); "Start as audio only" setting opens videos as sound. |
@@ -89,6 +90,7 @@ Nontoon/
 │   └── src/main/java/io/github/otnansirk/nontoon/
 │       ├── data/        ← extractor wrapper (Downloader on OkHttp, search, stream info), history + feed (JSON)
 │       ├── player/      ← Media3 player, audio-only, background service + MediaSession
+│       ├── download/    ← offline downloads: list + settings (Downloads), worker + muxing (DownloadService)
 │       ├── ui/          ← screens + Obsidian theme/components
 │       └── update/      ← GitHub Releases update check
 ├── settings.gradle.kts  ← includeBuild / include of extractor modules

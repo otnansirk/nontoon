@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Continue downloads that were waiting when the app was closed
+        io.github.otnansirk.nontoon.download.Downloads.start(this)
         val app = application as NontoonApp
         setContent {
             NontoonTheme {
@@ -112,9 +114,11 @@ private fun NontoonRoot(app: NontoonApp) {
                         onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
                         onHistory = { nav.open(Screen.History) },
+                        onDownloads = { nav.open(Screen.Downloads) },
                         onSettings = { nav.open(Screen.Settings) },
                     )
                     Screen.History -> HistoryScreen(app.history, onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
+                    Screen.Downloads -> io.github.otnansirk.nontoon.ui.screens.DownloadsScreen(onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
                     Screen.Settings -> SettingsScreen(history = app.history, onBack = nav::back)
                     is Screen.Search -> SearchScreen(
                         initialQuery = s.query,
