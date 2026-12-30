@@ -114,8 +114,18 @@ GPL-3.0 notice, credits, `api.pipepipe.dev` disclosure, "not affiliated"; no sou
 4. ☑ R8 release build checked on the phone (search + video page work, 4.7 MB APK).
 5. ☐ First release: the owner creates the Nontoon keystore + repo secrets, then tags `v0.1.0`.
 
-### Phase 6: optional ☐
-SponsorBlock (F8), local subscriptions.
+### Phase 6: SponsorBlock, region, voice search ☑ (2026-12-30, checked on phone)
+1. SponsorBlock (F8, `data/SponsorBlock.kt`), **on by default** (owner): skips sponsor, self-promotion, interaction
+   reminders and non-music parts; k-anonymity endpoint (4-char hash prefix); each segment skipped once (seeking back
+   into it doesn't skip again); "Skipped sponsor" label on the player; toggle in Settings.
+2. Region (F6): Settings → Content → Region (Auto + 15 countries) → `NewPipe.setPreferredContentCountry`; saved
+   feed results are keyed by region.
+3. Voice search (F1): mic button in the search bar (shown when the field is empty) → system speech recognizer
+   (`RecognizerIntent`, no mic permission); hidden when the device has no recognizer.
+4. Release workflow fails when the signing secrets are missing (an unsigned APK would be offered by the update check).
+
+### Later
+Local subscriptions, autoplay next, chapters, captions, app icon.
 
 ## Open questions (ask the owner)
 

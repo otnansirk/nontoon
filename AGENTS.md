@@ -58,8 +58,10 @@ where the plan lives (`docs/PLAN.md`).
   by GPL-3.0 §5d), credits and the `api.pipepipe.dev` disclosure; never remove it. No source-code link in the app
   (owner, 2026-12-30): the source is the public repo the release is published from.
 - No ads, no analytics, no crash reporting to third parties, no location. Watch history stays on the device.
-- Known third-party calls: the video site itself, and (until a local decoder exists) the extractor's fallback
-  signature decoder `api.pipepipe.dev`. Don't add others without the owner (SponsorBlock is opt-in).
+- Known third-party calls: the video site itself, (until a local decoder exists) the extractor's fallback
+  signature decoder `api.pipepipe.dev`, and SponsorBlock `sponsor.ajay.app` (**on by default**, owner 2026-12-30;
+  only a 4-character SHA-256 prefix of the video id is sent; can be switched off in Settings). Don't add others
+  without the owner.
 
 **HU-first UI**
 - Every screen must fit a **1024x600** landscape HU and still work on a phone (portrait).
