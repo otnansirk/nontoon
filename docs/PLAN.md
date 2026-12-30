@@ -89,7 +89,7 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
 ### Phase 4: history + settings ☑ (2026-12-30, checked on phone + emulated HU)
 `ui/screens/SettingsScreen.kt` (sliders icon next to the search box on Home): max quality 480/720/1080 (applies to
 the current video at once), "Audio only first" (swaps the main button on the video page), clear watch / search
-history with a second tap instead of a dialog, Updates row, About (version + "Open-source licences" page with the
+history with a second tap instead of a dialog, Updates row, About (version + "License" page with the
 GPL-3.0 notice, credits, `api.pipepipe.dev` disclosure, "not affiliated"; no source link, owner 2026-12-30).
 
 ### Phase 4b: Home + playback rework ☑ (2026-12-30, owner feedback; checked on phone + emulated HU)

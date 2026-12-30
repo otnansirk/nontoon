@@ -120,7 +120,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     InfoRow("Version", BuildConfig.VERSION_NAME)
                     ObsidianHairline()
-                    LinkRow("Open-source licences") { licences = true }
+                    LinkRow("License") { licences = true }
                 }
             }
         }
@@ -134,7 +134,7 @@ private fun LicencesPage(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.Back, "Back", onBack)
-            Text("Open-source licences", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
+            Text("License", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
         }
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
