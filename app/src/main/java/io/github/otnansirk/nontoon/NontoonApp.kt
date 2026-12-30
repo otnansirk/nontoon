@@ -27,7 +27,7 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        Extractor.init()
+        Extractor.init(region = Extractor.savedRegion(this))
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
         feeds = FeedStore(this)

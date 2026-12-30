@@ -26,7 +26,8 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.NONTOON_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::No signing secrets: the release APK is unsigned"; exit 0; fi
+          # An unsigned APK can't be installed but the in-app update check would still offer it: fail instead.
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Signing secrets missing (NONTOON_KEYSTORE_B64 ...). No release made."; exit 1; fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "NONTOON_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 

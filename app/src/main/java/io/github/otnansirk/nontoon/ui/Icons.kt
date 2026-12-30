@@ -74,4 +74,10 @@ object Icons {
     }
     val Plus = icon("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("chevron-right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
+    val Mic = icon("mic") {
+        moveTo(12f, 3f); arcToRelative(3f, 3f, 0f, false, false, -3f, 3f); verticalLineTo(12f)
+        arcToRelative(3f, 3f, 0f, false, false, 6f, 0f); verticalLineTo(6f); arcToRelative(3f, 3f, 0f, false, false, -3f, -3f); close()
+        moveTo(5.5f, 11f); arcToRelative(6.5f, 6.5f, 0f, false, false, 13f, 0f)
+        moveTo(12f, 17.5f); verticalLineTo(21f)
+    }
 }

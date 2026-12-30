@@ -27,6 +27,8 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.otnansirk.nontoon.data.OkHttpDownloader
 import io.github.otnansirk.nontoon.data.VideoDetail
+import io.github.otnansirk.nontoon.data.SkipSegment
+import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.data.VideoTrack
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +121,10 @@ object PlayerHolder {
      * a long video, and audio-only just switches the video track off. Progressive files are the fallback.
      */
     fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long = 0) {
-        if (_now.value?.detail?.item?.url != detail.item.url) recoverStage = 0
+        if (_now.value?.detail?.item?.url != detail.item.url) {
+            recoverStage = 0
+            loadSegments(context, detail)
+        }
         play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null)
     }
 
@@ -178,6 +183,7 @@ object PlayerHolder {
     }
 
     fun stop() {
+        segmentJob?.cancel(); skipJob?.cancel()
         savePosition()
         saveJob?.cancel()
         exo?.stop()
@@ -278,6 +284,42 @@ object PlayerHolder {
                 val d = _now.value?.detail ?: return
                 if (n.hls && (d.video.isNotEmpty() || d.audio.isNotEmpty())) play(appContext, d, n.audioOnly, pos, useHls = false)
                 else if (!n.hls && d.hlsUrl != null) play(appContext, d, n.audioOnly, pos, useHls = true)
+            }
+        }
+    }
+
+    // --- SponsorBlock --------------------------------------------------------------------------------------------
+
+    private val _skipNotice = MutableStateFlow<String?>(null)
+    /** "Skipped sponsor" for a moment after an automatic skip (shown on the player). */
+    val skipNotice: StateFlow<String?> = _skipNotice.asStateFlow()
+    private var segments: List<SkipSegment> = emptyList()
+    private val skipped = HashSet<Int>()
+    private var segmentJob: Job? = null
+    private var skipJob: Job? = null
+
+    private fun loadSegments(context: Context, detail: VideoDetail) {
+        segments = emptyList(); skipped.clear(); segmentJob?.cancel(); skipJob?.cancel()
+        if (detail.item.isLive || !PlayerPrefs.sponsorBlock(context.applicationContext)) return
+        val url = detail.item.url
+        segmentJob = scope.launch {
+            val found = SponsorBlock.segments(url)
+            if (found.isEmpty() || _now.value?.detail?.item?.url != url) return@launch
+            segments = found
+            skipJob = scope.launch {
+                while (isActive) {
+                    delay(300)
+                    val p = exo ?: continue
+                    if (!p.isPlaying) continue
+                    val pos = p.currentPosition
+                    val i = segments.indexOfFirst { pos >= it.startMs && pos < it.endMs - 500 }
+                    // Each segment once: seeking back into it on purpose doesn't skip again
+                    if (i < 0 || !skipped.add(i)) continue
+                    val seg = segments[i]
+                    p.seekTo(minOf(seg.endMs, p.duration.takeIf { it > 0 } ?: seg.endMs))
+                    _skipNotice.value = "Skipped ${SponsorBlock.label(seg.category)}"
+                    launch { delay(2_500); _skipNotice.value = null }
+                }
             }
         }
     }

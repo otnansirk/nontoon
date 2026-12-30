@@ -52,6 +52,7 @@ import coil3.compose.AsyncImage
 import io.github.otnansirk.nontoon.player.NowPlaying
 import io.github.otnansirk.nontoon.player.PlayerHolder
 import io.github.otnansirk.nontoon.player.PlayerPrefs
+import androidx.compose.runtime.collectAsState
 import io.github.otnansirk.nontoon.ui.Format
 import io.github.otnansirk.nontoon.ui.Icons
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
@@ -179,6 +180,16 @@ fun PlayerBox(
         if (ui.buffering && !controls) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Obsidian.Progress, strokeWidth = 3.dp)
         }
+        val skipNotice by PlayerHolder.skipNotice.collectAsState()
+        skipNotice?.let { msg ->
+            Text(
+                msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text,
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(Obsidian.Background.copy(alpha = 0.8f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+
         ui.error?.let { msg ->
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(msg, color = Obsidian.Text, fontSize = 14.sp)

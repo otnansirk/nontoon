@@ -208,7 +208,7 @@ private object FeedResults {
 
 @Composable
 private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit) {
-    val key = "${feed.query}|${feed.live}"
+    val key = "${feed.query}|${feed.live}|${io.github.otnansirk.nontoon.data.Extractor.country}"
     var items by remember(key) { mutableStateOf(FeedResults.map[key]?.items.orEmpty()) }
     var next by remember(key) { mutableStateOf(FeedResults.map[key]?.next) }
     var error by remember(key) { mutableStateOf<NontoonError?>(null) }

@@ -34,6 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.otnansirk.nontoon.BuildConfig
+import io.github.otnansirk.nontoon.data.Extractor
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.window.Dialog
 import io.github.otnansirk.nontoon.data.HistoryStore
 import io.github.otnansirk.nontoon.player.PlayerHolder
 import io.github.otnansirk.nontoon.player.PlayerPrefs
@@ -58,8 +63,16 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
     var audioFirst by remember { mutableStateOf(PlayerPrefs.audioFirst(context)) }
+    var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
+    var region by remember { mutableStateOf(Extractor.savedRegion(context)) }
+    var regionOpen by remember { mutableStateOf(false) }
     val watched by history.watched.collectAsState()
     val searches by history.searches.collectAsState()
+
+    if (regionOpen) RegionDialog(region, onPick = { code ->
+        regionOpen = false
+        if (code != region) { region = code; Extractor.setRegion(context, code) }
+    }, onDismiss = { regionOpen = false })
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,6 +112,27 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Label("Start as audio only", "Videos open as sound only (switch to video on the player)", Modifier.weight(1f))
                         ObsidianToggle(audioFirst, { audioFirst = it; PlayerPrefs.setAudioFirst(context, it) })
+                    }
+                    ObsidianHairline()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Label(
+                            "Skip sponsors",
+                            "SponsorBlock: skips sponsors, self-promotion and reminders. Sends only a short hash of the video id to sponsor.ajay.app",
+                            Modifier.weight(1f)
+                        )
+                        ObsidianToggle(sponsorBlock, { sponsorBlock = it; PlayerPrefs.setSponsorBlock(context, it) })
+                    }
+                }
+
+                Section("CONTENT")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { regionOpen = true },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Label("Region", "Search results and suggestions follow it", Modifier.weight(1f))
+                        Text(Extractor.REGIONS.firstOrNull { it.first == region }?.second ?: region, fontSize = 13.sp, color = Obsidian.TextMuted)
+                        Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
                 }
 
@@ -159,6 +193,33 @@ private fun LicencesPage(onBack: () -> Unit) {
                                 "(api.pipepipe.dev); it receives only those strings."
                         )
                         Small("Not affiliated with any video platform.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Region list in a dialog (user-opened, so not an automatic popup). */
+@Composable
+private fun RegionDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 520.dp)
+                .clip(RoundedCornerShape(16.dp)).background(Obsidian.Panel).padding(vertical = 12.dp)
+        ) {
+            Text("Region", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Extractor.REGIONS.forEach { (code, name) ->
+                    val sel = code == current
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onPick(code) }.padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(name, fontSize = 14.sp, color = if (sel) Obsidian.Text else Obsidian.TextMuted,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                        if (sel) Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(Obsidian.Selected))
                     }
                 }
             }

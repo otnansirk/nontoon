@@ -80,6 +80,14 @@ fun SearchScreen(
     val pastSearches by history.searches.collectAsState()
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    // Voice search through the system speech recognizer (no own speech engine, no mic permission needed)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val voiceIntent = remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search videos")
+    }
+    val canVoice = remember { context.packageManager.queryIntentActivities(voiceIntent, 0).isNotEmpty() }
     val keyboard = LocalSoftwareKeyboardController.current
 
     fun submit(q: String) {
@@ -91,6 +99,12 @@ fun SearchScreen(
         submitted = query
         onQueryChanged(query)
         scope.launch { history.addSearch(query) }
+    }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        val q = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!q.isNullOrBlank()) { field = TextFieldValue(q, TextRange(q.length)); submit(q) }
     }
 
     // Run the search whenever the submitted query changes
@@ -161,7 +175,10 @@ fun SearchScreen(
                     IconAction(Icons.Close, "Clear", { field = TextFieldValue(""); editing = true }, tint = Obsidian.TextMuted)
                 }
             }
-            IconAction(Icons.Search, "Search", { submit(field.text) })
+            if (field.text.isEmpty() && canVoice) IconAction(Icons.Mic, "Voice search", {
+                runCatching { voice.launch(voiceIntent) }
+            })
+            else IconAction(Icons.Search, "Search", { submit(field.text) })
         }
 
         if (editing) {
