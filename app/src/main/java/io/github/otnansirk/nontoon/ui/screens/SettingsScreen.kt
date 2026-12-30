@@ -1,0 +1,220 @@
+package io.github.otnansirk.nontoon.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.otnansirk.nontoon.BuildConfig
+import io.github.otnansirk.nontoon.data.HistoryStore
+import io.github.otnansirk.nontoon.player.PlayerHolder
+import io.github.otnansirk.nontoon.player.PlayerPrefs
+import io.github.otnansirk.nontoon.ui.Icons
+import io.github.otnansirk.nontoon.ui.components.IconAction
+import io.github.otnansirk.nontoon.ui.components.ObsidianCard
+import io.github.otnansirk.nontoon.ui.components.ObsidianHairline
+import io.github.otnansirk.nontoon.ui.components.ObsidianSegment
+import io.github.otnansirk.nontoon.ui.components.ObsidianSegmentedRow
+import io.github.otnansirk.nontoon.ui.components.ObsidianTextAction
+import io.github.otnansirk.nontoon.ui.components.ObsidianToggle
+import io.github.otnansirk.nontoon.ui.theme.Obsidian
+import io.github.otnansirk.nontoon.update.UpdateChecker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
+    var audioFirst by remember { mutableStateOf(PlayerPrefs.audioFirst(context)) }
+    val watched by history.watched.collectAsState()
+    val searches by history.searches.collectAsState()
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.Back, "Back", onBack)
+            Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Section("PLAYBACK")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val segments = @Composable { m: Modifier ->
+                            ObsidianSegmentedRow(m) {
+                                PlayerPrefs.CAPS.forEach { c ->
+                                    ObsidianSegment("${c}p", cap == c) {
+                                        cap = c; PlayerPrefs.setQualityCap(context, c); PlayerHolder.reloadForQuality()
+                                    }
+                                }
+                            }
+                        }
+                        if (maxWidth >= 480.dp) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Label("Max video quality", "Lower uses less data and memory", Modifier.weight(1f))
+                                segments(Modifier.width(240.dp))
+                            }
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Label("Max video quality", "Lower uses less data and memory")
+                                segments(Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    ObsidianHairline()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Label("Audio only first", "Make \"Audio only\" the main button on a video", Modifier.weight(1f))
+                        ObsidianToggle(audioFirst, { audioFirst = it; PlayerPrefs.setAudioFirst(context, it) })
+                    }
+                }
+
+                Section("HISTORY")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    ClearRow("Watch history", "${watched.size} videos · stays on this device", enabled = watched.isNotEmpty()) {
+                        scope.launch { history.clearWatched() }
+                    }
+                    ObsidianHairline()
+                    ClearRow("Search history", "${searches.size} searches", enabled = searches.isNotEmpty()) {
+                        scope.launch { history.clearSearches() }
+                    }
+                }
+
+                Section("UPDATES")
+                ObsidianCard(Modifier.fillMaxWidth()) { UpdateRow() }
+
+                Section("ABOUT")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    InfoRow("Version", BuildConfig.VERSION_NAME)
+                    ObsidianHairline()
+                    LinkRow("Source code", "github.com/${BuildConfig.UPDATE_REPO}") {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${BuildConfig.UPDATE_REPO}")))
+                    }
+                    ObsidianHairline()
+                    Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("License", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
+                        Small(
+                            "Nontoon is free software under the GNU General Public License v3.0. No ads, no account, " +
+                                "no tracking. Watch history stays on this device."
+                        )
+                        Text("Credits", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
+                        Small("PipePipeExtractor (GPL-3.0), based on NewPipeExtractor (GPL-3.0)")
+                        Small("AndroidX Media3, Jetpack Compose (Apache-2.0)")
+                        Small("OkHttp (Apache-2.0) · Coil (Apache-2.0)")
+                        Small(
+                            "Without a local decoder, stream signatures are resolved by the PipePipe project's public " +
+                                "service (api.pipepipe.dev); it receives only those strings."
+                        )
+                        Small("Not affiliated with any video platform.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Section(text: String) =
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+
+@Composable private fun Small(text: String) = Text(text, fontSize = 12.sp, color = Obsidian.TextMuted, lineHeight = 17.sp)
+
+@Composable
+private fun Label(title: String, sub: String?, modifier: Modifier = Modifier) {
+    Column(modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text)
+        if (sub != null) Small(sub)
+    }
+}
+
+@Composable
+private fun InfoRow(title: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(title, null, Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, color = Obsidian.TextMuted)
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Label(title, null, Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, color = Obsidian.Selected)
+    }
+}
+
+@Composable
+private fun UpdateRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val available by UpdateChecker.available.collectAsState()
+    val download by UpdateChecker.download.collectAsState()
+    var status by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val release = available
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val sub = when {
+            download is UpdateChecker.Download.Running ->
+                "Downloading" + ((download as UpdateChecker.Download.Running).percent?.let { " $it%" } ?: "…")
+            download is UpdateChecker.Download.Failed -> "Download failed. Try again."
+            release != null -> "Version ${release.version} is available"
+            else -> status ?: "Checks once a day"
+        }
+        Label(if (release != null) "Update available" else "App updates", sub, Modifier.weight(1f))
+        when {
+            download is UpdateChecker.Download.Running -> Unit
+            release != null -> ObsidianTextAction("Download", { UpdateChecker.download(context, release) })
+            else -> ObsidianTextAction(if (checking) "Checking…" else "Check now", {
+                if (checking) return@ObsidianTextAction
+                checking = true
+                scope.launch {
+                    status = runCatching { UpdateChecker.check(context) }
+                        .fold({ if (it == null) "You're on the latest version" else null }, { "Couldn't check. Try again later." })
+                    checking = false
+                }
+            })
+        }
+    }
+}
+
+/** Clear with a second tap instead of a dialog: "Clear" → "Tap again" for 3 s. */
+@Composable
+private fun ClearRow(title: String, sub: String, enabled: Boolean, onClear: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(title, sub, Modifier.weight(1f))
+        if (enabled) ObsidianTextAction(if (armed) "Tap again to clear" else "Clear", {
+            if (armed) { armed = false; onClear() } else armed = true
+        })
+    }
+}

@@ -136,9 +136,11 @@ private fun Main(
         else -> {
             val canVideo = detail.video.isNotEmpty() || detail.hlsUrl != null
             val canAudio = detail.audio.isNotEmpty() || detail.hlsUrl != null
+            val audioFirst = io.github.otnansirk.nontoon.player.PlayerPrefs.audioFirst(androidx.compose.ui.platform.LocalContext.current)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (canVideo) PlayButton(Icons.Play, "Play", primary = true, Modifier.weight(1f)) { onPlay(detail, false) }
-                if (canAudio) PlayButton(Icons.Headphones, "Audio only", primary = false, Modifier.weight(1f)) { onPlay(detail, true) }
+                if (audioFirst && canAudio) PlayButton(Icons.Headphones, "Audio only", primary = true, Modifier.weight(1f)) { onPlay(detail, true) }
+                if (canVideo) PlayButton(Icons.Play, "Play", primary = !audioFirst || !canAudio, Modifier.weight(1f)) { onPlay(detail, false) }
+                if (!audioFirst && canAudio) PlayButton(Icons.Headphones, "Audio only", primary = false, Modifier.weight(1f)) { onPlay(detail, true) }
             }
             if (detail.description.isNotBlank()) {
                 Text(

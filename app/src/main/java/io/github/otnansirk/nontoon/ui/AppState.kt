@@ -7,6 +7,7 @@ sealed interface Screen {
     data object Home : Screen
     data class Search(val query: String? = null) : Screen
     data class Video(val item: VideoItem) : Screen
+    data object Settings : Screen
 }
 
 /** Tiny back stack; no navigation library needed for three screens. */

@@ -79,7 +79,7 @@ Nontoon/
 ├── extractor/           ← git submodule → InfinityLoop1308/PipePipeExtractor (upstream, pinned commit)
 ├── app/                 ← Android app (Compose)
 │   └── src/main/java/io/github/otnansirk/nontoon/
-│       ├── data/        ← extractor wrapper (Downloader on OkHttp, search, trending, stream info), history (Room)
+│       ├── data/        ← extractor wrapper (Downloader on OkHttp, search, stream info), history + feed (JSON)
 │       ├── player/      ← Media3 player, audio-only, background service + MediaSession
 │       ├── ui/          ← screens + Obsidian theme/components
 │       └── update/      ← GitHub Releases update check

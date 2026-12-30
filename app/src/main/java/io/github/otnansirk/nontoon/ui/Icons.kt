@@ -67,4 +67,9 @@ object Icons {
         moveTo(4f, 7f); horizontalLineTo(15f); verticalLineTo(17f); horizontalLineTo(4f); close()
         moveTo(15f, 10f); lineTo(20f, 7f); verticalLineTo(17f); lineTo(15f, 14f)
     }
+    val Settings = icon("settings") {
+        // sliders: three lines with knobs
+        moveTo(4f, 7f); horizontalLineTo(20f); moveTo(4f, 12f); horizontalLineTo(20f); moveTo(4f, 17f); horizontalLineTo(20f)
+        moveTo(9f, 5f); verticalLineTo(9f); moveTo(15f, 10f); verticalLineTo(14f); moveTo(7f, 15f); verticalLineTo(19f)
+    }
 }

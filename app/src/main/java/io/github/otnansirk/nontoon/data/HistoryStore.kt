@@ -62,8 +62,12 @@ class HistoryStore(context: Context) {
         save()
     }
 
-    suspend fun clear() {
+    suspend fun clearWatched() {
         _watched.value = emptyList()
+        save()
+    }
+
+    suspend fun clearSearches() {
         _searches.value = emptyList()
         save()
     }

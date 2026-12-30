@@ -33,6 +33,7 @@ import io.github.otnansirk.nontoon.ui.components.MiniPlayer
 import io.github.otnansirk.nontoon.ui.components.PlayerBox
 import io.github.otnansirk.nontoon.ui.screens.HomeScreen
 import io.github.otnansirk.nontoon.ui.screens.SearchScreen
+import io.github.otnansirk.nontoon.ui.screens.SettingsScreen
 import io.github.otnansirk.nontoon.ui.screens.VideoScreen
 import io.github.otnansirk.nontoon.ui.theme.NontoonTheme
 import io.github.otnansirk.nontoon.ui.theme.Obsidian
@@ -89,7 +90,9 @@ private fun NontoonRoot(app: NontoonApp) {
                         feed = app.feed,
                         onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
+                        onSettings = { nav.open(Screen.Settings) },
                     )
+                    Screen.Settings -> SettingsScreen(history = app.history, onBack = nav::back)
                     is Screen.Search -> SearchScreen(
                         initialQuery = s.query,
                         history = app.history,

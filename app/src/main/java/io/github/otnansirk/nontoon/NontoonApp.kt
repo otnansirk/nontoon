@@ -12,6 +12,7 @@ import io.github.otnansirk.nontoon.data.Extractor
 import io.github.otnansirk.nontoon.data.FeedRepository
 import io.github.otnansirk.nontoon.data.HistoryStore
 import io.github.otnansirk.nontoon.player.PlayerHolder
+import io.github.otnansirk.nontoon.update.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,7 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
         appScope.launch { history.load() }
+        appScope.launch { runCatching { UpdateChecker.checkDaily(this@NontoonApp) } }
         PlayerHolder.onPosition = { url, pos -> appScope.launch { history.setPosition(url, pos) } }
     }
 

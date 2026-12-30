@@ -13,4 +13,11 @@ object PlayerPrefs {
 
     fun setQualityCap(context: Context, cap: Int) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt("quality_cap", cap).apply()
+
+    /** Make "Audio only" the main button on the video page (handy while driving). */
+    fun audioFirst(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("audio_first", false)
+
+    fun setAudioFirst(context: Context, on: Boolean) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("audio_first", on).apply()
 }

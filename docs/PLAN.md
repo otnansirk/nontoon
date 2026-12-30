@@ -86,16 +86,23 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
    one automatic re-fetch and continue.
 - Ideas for later: autoplay next related video, chapters, captions.
 
-### Phase 4: history + settings ☐
-History store exists (phase 2, JSON). Remaining: settings (quality cap, audio-only default, clear history),
-About with licences.
+### Phase 4: history + settings ☑ (2026-12-30, checked on phone + emulated HU)
+`ui/screens/SettingsScreen.kt` (sliders icon next to the search box on Home): max quality 480/720/1080 (applies to
+the current video at once), "Audio only first" (swaps the main button on the video page), clear watch / search
+history with a second tap instead of a dialog, Updates row, About (version, source link, GPL-3.0 note, credits,
+`api.pipepipe.dev` disclosure, "not affiliated").
 
-### Phase 5: release + updates ☐
+### Phase 5: release + updates ◐ (code done; waiting for the signing key + first tag)
 1. GitHub Action `release.yml`: on `v*` tag build a signed release APK (keystore from repo secrets), create a
    GitHub Release with the APK.
 2. GitHub Action `extractor-bump.yml`: weekly `git submodule update --remote extractor`; if the build passes, open
    a PR (or push to a branch) so the owner can tag a release.
-3. In-app update check (F7).
+3. ☑ In-app update check (F7, `update/UpdateChecker.kt`): GitHub `releases/latest` of this repo, at most once a day
+   (release builds only) + "Check now" in Settings. A newer release shows a quiet "Update" text on Home and a
+   "Download" action in Settings; the APK is fetched with DownloadManager and handed to the system installer via
+   FileProvider (Android asks once to allow installs from Nontoon). The release must attach exactly one `.apk`.
+4. ☑ R8 release build checked on the phone (search + video page work, 4.7 MB APK).
+5. ☐ First release: the owner creates the Nontoon keystore + repo secrets, then tags `v0.1.0`.
 
 ### Phase 6: optional ☐
 SponsorBlock (F8), local subscriptions.

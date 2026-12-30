@@ -60,6 +60,7 @@ fun HomeScreen(
     feed: FeedRepository,
     onSearch: () -> Unit,
     onOpen: (VideoItem) -> Unit,
+    onSettings: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.FOR_YOU) }
     Column(Modifier.fillMaxSize()) {
@@ -75,10 +76,16 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SearchBox(onSearch, Modifier.weight(1f))
                     tabs(Modifier.width(260.dp))
+                    UpdateHint(onSettings)
+                    IconAction(Icons.Settings, "Settings", onSettings, tint = Obsidian.TextMuted)
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchBox(onSearch, Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SearchBox(onSearch, Modifier.weight(1f))
+                        UpdateHint(onSettings)
+                        IconAction(Icons.Settings, "Settings", onSettings, tint = Obsidian.TextMuted)
+                    }
                     tabs(Modifier.fillMaxWidth())
                 }
             }
@@ -88,6 +95,13 @@ fun HomeScreen(
             HomeTab.HISTORY -> HistoryTab(history, onOpen)
         }
     }
+}
+
+/** Quiet "Update" text next to the settings button, only when a newer release exists. */
+@Composable
+private fun UpdateHint(onSettings: () -> Unit) {
+    val update by io.github.otnansirk.nontoon.update.UpdateChecker.available.collectAsState()
+    if (update != null) ObsidianTextAction("Update", onSettings)
 }
 
 /** Looks like a search field; opens the search screen. */
@@ -164,7 +178,7 @@ private fun HistoryTab(history: HistoryStore, onOpen: (VideoItem) -> Unit) {
     VideoGrid(watched.map { it.item }, onOpen, progress = progress, header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f))
-            ObsidianTextAction("Clear all", { scope.launch { history.clear() } })
+            ObsidianTextAction("Clear all", { scope.launch { history.clearWatched() } })
         }
     })
 }

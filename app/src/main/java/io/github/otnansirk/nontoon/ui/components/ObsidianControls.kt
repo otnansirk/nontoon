@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,5 +87,26 @@ fun ObsidianTextAction(label: String, onClick: () -> Unit, modifier: Modifier = 
         contentAlignment = Alignment.Center
     ) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Selected)
+    }
+}
+
+/** On/off switch: silver track when on, dark track when off; 48 dp touch target. */
+@Composable
+fun ObsidianToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(width = 56.dp, height = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onChange(!checked) },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(width = 44.dp, height = 24.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (checked) Obsidian.Selected else Obsidian.Track)
+                .padding(3.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(Modifier.size(18.dp).clip(RoundedCornerShape(9.dp)).background(if (checked) Obsidian.Background else Obsidian.TextDim))
+        }
     }
 }
