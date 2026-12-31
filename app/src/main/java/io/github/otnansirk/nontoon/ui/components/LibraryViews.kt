@@ -71,7 +71,7 @@ fun OverflowMenu(actions: List<MenuAction>, modifier: Modifier = Modifier, iconS
 
 /** User-opened yes/no (deleting a playlist, clearing history). */
 @Composable
-fun ConfirmDialog(title: String, body: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(title: String, body: String, action: String, onDismiss: () -> Unit, danger: Boolean = true, onConfirm: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Obsidian.Panel).padding(18.dp),
@@ -84,7 +84,7 @@ fun ConfirmDialog(title: String, body: String, action: String, onDismiss: () -> 
                 Box(
                     Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).clickable { onConfirm() }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
-                ) { Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Obsidian.Error) }
+                ) { Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (danger) Obsidian.Error else Obsidian.Text) }
             }
         }
     }

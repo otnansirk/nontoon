@@ -66,7 +66,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.data.FeedStore, onBack: () -> Unit) {
     var licences by remember { mutableStateOf(false) }
-    var personalize by remember { mutableStateOf(false) }
+    // Opened with a backup file from another app: straight to Personalize, which asks before importing
+    val pendingBackup by io.github.otnansirk.nontoon.data.Backup.pending.collectAsState()
+    var personalize by remember { mutableStateOf(pendingBackup != null) }
+    LaunchedEffect(pendingBackup) { if (pendingBackup != null) personalize = true }
     if (licences) { LicencesPage(onBack = { licences = false }); return }
     if (personalize) { PersonalizePage(history, feeds, onBack = { personalize = false }); return }
     val context = LocalContext.current
@@ -300,8 +303,7 @@ private fun PersonalizePage(history: HistoryStore, feeds: io.github.otnansirk.no
             busy = false
         }
     }
-    val importFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val runImport: (android.net.Uri) -> Unit = { uri ->
         busy = true; backupNote = "Importing…"
         scope.launch {
             backupNote = runCatching {
@@ -311,6 +313,25 @@ private fun PersonalizePage(history: HistoryStore, feeds: io.github.otnansirk.no
                 }.summary()
             }.getOrElse { if (it.message == "Not a Nontoon backup") "That file isn't a Nontoon backup" else "Couldn't read that file" }
             busy = false
+        }
+    }
+    val importFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runImport(uri) }
+    // A backup file opened from another app: ask first (it merges, nothing is removed)
+    val pending by io.github.otnansirk.nontoon.data.Backup.pending.collectAsState()
+    pending?.let { uri ->
+        val name = remember(uri) {
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment ?: "this file"
+        }
+        io.github.otnansirk.nontoon.ui.components.ConfirmDialog(
+            "Import this backup?", "$name\n\nIt is merged with what's on this device. Nothing here is removed.", "Import",
+            onDismiss = { io.github.otnansirk.nontoon.data.Backup.pending.value = null }, danger = false,
+        ) {
+            io.github.otnansirk.nontoon.data.Backup.pending.value = null
+            runImport(uri)
         }
     }
     Column(Modifier.fillMaxSize()) {

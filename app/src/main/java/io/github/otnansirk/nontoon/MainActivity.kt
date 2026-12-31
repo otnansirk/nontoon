@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         // Continue downloads that were waiting when the app was closed
         io.github.otnansirk.nontoon.download.Downloads.start(this)
         val app = application as NontoonApp
+        if (savedInstanceState == null) takeBackupFile(intent)
         setContent {
             NontoonTheme {
                 Box(Modifier.fillMaxSize()) {
@@ -61,6 +62,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takeBackupFile(intent)
+    }
+
+    /** "Open with Nontoon" on a backup file: Settings → Personalize asks before importing it. */
+    private fun takeBackupFile(intent: android.content.Intent?) {
+        intent ?: return
+        val uri = when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data
+            android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else -> null
+        } ?: return
+        io.github.otnansirk.nontoon.data.Backup.pending.value = uri
     }
 
     companion object {
@@ -94,6 +111,12 @@ private fun NontoonRoot(app: NontoonApp) {
     var fullscreen by remember { mutableStateOf(false) }
     if (now == null || now?.audioOnly == true) fullscreen = false
 
+    // A backup file opened from another app: go to Settings (Personalize asks before importing)
+    LaunchedEffect(Unit) {
+        io.github.otnansirk.nontoon.data.Backup.pending.collect { uri ->
+            if (uri != null && nav.current != Screen.Settings) nav.open(Screen.Settings)
+        }
+    }
     // Play all moved to the next video: the open video page follows it
     LaunchedEffect(Unit) {
         io.github.otnansirk.nontoon.player.PlayQueue.advanced.collect { item ->

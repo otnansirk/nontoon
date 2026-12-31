@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Bump both together for each release; tag = v<versionName>
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // GitHub repo used by the in-app update check (phase 5)
         buildConfigField("String", "UPDATE_REPO", "\"otnansirk/nontoon\"")
     }

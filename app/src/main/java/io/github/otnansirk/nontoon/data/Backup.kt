@@ -23,6 +23,9 @@ object Backup {
     private const val APP = "nontoon"
     private const val VERSION = 1
 
+    /** A backup file handed over by another app ("Open with Nontoon"), waiting for the user's OK. */
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<android.net.Uri?>(null)
+
     class Result(
         val watched: Int, val newWatched: Int, val playlists: Int, val playlistVideos: Int,
         val feeds: Int, val downloads: Int, val linked: Int,

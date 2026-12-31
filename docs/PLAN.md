@@ -199,6 +199,9 @@ for HU ↔ phone. Account login (PipePipe-style, age-restricted / members-only p
 - Linking: `Downloads.relink` reads the download folder (picked SD / USB folder, or the app folder) and turns
   files named "… [videoId].mp4/.m4a" into finished downloads (a listed video, or a new entry from the file name with
   a frame as thumbnail). Runs at app start, when the folder changes, when Downloads opens and after an import.
+- "Open with Nontoon": the manifest claims `*.nontoon` files (file managers, USB drives) and generic binary / gzip
+  files from chat and cloud apps (VIEW + SEND). The app opens Settings → Personalize and asks "Import this backup?"
+  first; any other file is refused by the "app": "nontoon" check.
 
 ### Pull to reload ☑ (2026-12-31)
 Home feeds (Home, Music, Live, Podcast, custom) reload on pull-down. The indicator is the Nontoon mark
