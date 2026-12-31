@@ -81,6 +81,9 @@ Login, comments, downloads, other services (BiliBili, NicoNico), plugins, castin
 3. ☑ UI (`ui/components/PlayerViews.kt`): inline player on the video page, tap-to-show Obsidian controls (play/pause,
    ±10 s, thin seek bar, time, quality, video/audio switch, fullscreen), keep-screen-on while video plays,
    fullscreen with hidden system bars (Play on a wide screen opens it directly), mini player at the bottom.
+   Double tap the left / right third of the player to go back / forward 10 s (taps right after keep adding 10 s,
+   with a "N seconds" mark on that side). Play / pause sits in the true center of the player. Fullscreen on a phone
+   turns to landscape (sensor, either way round) unless the video is portrait.
 4. ☑ Leaving the app while a video plays switches to audio-only (no hidden video decoding); back to video on return.
 5. ☑ Resume position (saved every 10 s and on pause; resumes if > 10 s and not near the end). Expired stream URLs:
    one automatic re-fetch and continue.

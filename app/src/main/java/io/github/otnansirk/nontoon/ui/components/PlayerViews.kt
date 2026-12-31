@@ -6,6 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -168,13 +171,43 @@ fun PlayerBox(
     }
     fun touch() { touchedAt = System.currentTimeMillis(); controls = true }
 
-    Box(
+    // Double tap on the left / right third: back / forward 10 s. Taps on the same side right after keep adding 10 s.
+    val canSeek = !now.detail.item.isLive
+    var seekSide by remember { mutableIntStateOf(0) }
+    var seekSeconds by remember { mutableIntStateOf(0) }
+    var seekAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(seekAt) { if (seekAt > 0) { delay(800); seekSide = 0; seekSeconds = 0 } }
+    fun seekTap(side: Int) {
+        if (side != seekSide) seekSeconds = 0
+        seekSide = side; seekSeconds += 10; seekAt = System.currentTimeMillis()
+        if (side < 0) player.seekBack() else player.seekForward()
+    }
+
+    BoxWithConstraints(
         modifier
             .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (controls) controls = false else touch()
+            .pointerInput(canSeek) {
+                fun sideOf(x: Float) = when {
+                    x < size.width / 3f -> -1
+                    x > size.width * 2f / 3f -> 1
+                    else -> 0
+                }
+                detectTapGestures(
+                    onTap = { o ->
+                        val side = sideOf(o.x)
+                        if (canSeek && side != 0 && side == seekSide) seekTap(side)
+                        else if (controls) controls = false else touch()
+                    },
+                    onDoubleTap = { o ->
+                        val side = sideOf(o.x)
+                        if (canSeek && side != 0) seekTap(side)
+                        else if (controls) controls = false else touch()
+                    }
+                )
             }
     ) {
+        // Small players (mini sizes) keep the center controls above the bottom bar so they never overlap
+        val roomy = maxHeight >= 200.dp
         VideoSurface(player, now, Modifier.fillMaxSize(), showAudioIcon = !controls, hasFrame = ui.hasFrame)
 
         if (ui.buffering && !controls) {
@@ -203,9 +236,7 @@ fun PlayerBox(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
             )
-            // center controls take the space above the bottom bar, so they never overlap it
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val centerControls: @Composable () -> Unit = {
                     Row(
                         Modifier,
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -222,6 +253,12 @@ fun PlayerBox(
                         }
                         if (!now.detail.item.isLive) IconAction(Icons.Forward10, "Forward 10 seconds", { touch(); player.seekForward() })
                     }
+            }
+            // Play / pause sits in the true center of the player (like the buffering spinner)
+            if (roomy) Box(Modifier.align(Alignment.Center)) { centerControls() }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (!roomy) centerControls()
                 }
                 // bottom bar
                 Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
@@ -278,6 +315,22 @@ fun PlayerBox(
                                 color = if (c == cap) Obsidian.Background else Obsidian.Text, fontWeight = FontWeight.Medium)
                         }
                     }
+                }
+            }
+        }
+        // Double-tap seek feedback on the tapped side
+        if (seekSide != 0) {
+            val left = seekSide < 0
+            Box(
+                Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+                    .fillMaxHeight().fillMaxWidth(0.36f)
+                    .clip(if (left) RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50) else RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50))
+                    .background(Color.White.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (left) Icons.Replay10 else Icons.Forward10, null, tint = Obsidian.Text, modifier = Modifier.size(32.dp))
+                    Text("$seekSeconds seconds", color = Obsidian.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

@@ -202,8 +202,13 @@ private fun SystemBars(hidden: Boolean) {
         if (hidden) {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())
+            // Fullscreen on a phone turns to landscape (either way round), except for portrait videos
+            val size = io.github.otnansirk.nontoon.player.PlayerHolder.player(activity).videoSize
+            val portraitVideo = size.width > 0 && size.height > size.width
+            if (!portraitVideo) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             c.show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         onDispose { }
     }
