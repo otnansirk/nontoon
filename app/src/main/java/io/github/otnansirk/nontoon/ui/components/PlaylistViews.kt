@@ -138,3 +138,32 @@ fun NameDialog(title: String, initial: String, action: String, onDismiss: () -> 
         }
     }
 }
+
+/** Under the video while a playlist plays: "Road trip · 2 / 12", what comes next, previous / next / end. */
+@Composable
+fun QueueBar(url: String) {
+    val q by io.github.otnansirk.nontoon.player.PlayQueue.state.collectAsState()
+    val s = q ?: return
+    if (s.current.url != url) return
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Obsidian.Panel).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "${s.name} · ${s.index + 1} / ${s.items.size}" + if (s.shuffled) " · Shuffle" else "",
+                fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                s.next?.let { "Next: " + it.title.ifEmpty { "next video" } } ?: "Last video in this playlist",
+                fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconAction(Icons.SkipPrevious, "Previous", { io.github.otnansirk.nontoon.player.PlayQueue.previous() })
+        IconAction(
+            Icons.SkipNext, "Next", { io.github.otnansirk.nontoon.player.PlayQueue.next() },
+            tint = if (s.hasNext) Obsidian.Text else Obsidian.TextDim
+        )
+        IconAction(Icons.Close, "Stop playing the playlist", { io.github.otnansirk.nontoon.player.PlayQueue.clear() }, tint = Obsidian.TextMuted)
+    }
+}

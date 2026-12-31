@@ -119,6 +119,15 @@ object Icons {
         moveTo(6.5f, 7f); lineTo(7.5f, 20f); horizontalLineTo(16.5f); lineTo(17.5f, 7f)
         moveTo(10.5f, 11f); verticalLineTo(16f); moveTo(13.5f, 11f); verticalLineTo(16f)
     }
+    val Shuffle = icon("shuffle") {
+        moveTo(3f, 7f); horizontalLineTo(7f); lineTo(16f, 17f); horizontalLineTo(20f)
+        moveTo(3f, 17f); horizontalLineTo(7f); lineTo(9.6f, 14.1f)
+        moveTo(13.4f, 9.9f); lineTo(16f, 7f); horizontalLineTo(20f)
+        moveTo(17.5f, 4.5f); lineTo(20f, 7f); lineTo(17.5f, 9.5f)
+        moveTo(17.5f, 14.5f); lineTo(20f, 17f); lineTo(17.5f, 19.5f)
+    }
+    val SkipNext = icon("skip-next") { moveTo(6f, 6f); lineTo(14f, 12f); lineTo(6f, 18f); close(); moveTo(18f, 6f); verticalLineTo(18f) }
+    val SkipPrevious = icon("skip-previous") { moveTo(18f, 6f); lineTo(10f, 12f); lineTo(18f, 18f); close(); moveTo(6f, 6f); verticalLineTo(18f) }
     val Plus = icon("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("chevron-right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
     val Mic = icon("mic") {

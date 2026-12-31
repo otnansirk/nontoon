@@ -182,6 +182,7 @@ private fun Main(
             DownloadAction(detail?.takeIf { it.audio.isNotEmpty() }, item.url)
         }
     }
+    io.github.otnansirk.nontoon.ui.components.QueueBar(item.url)
     when {
         error != null -> {
             val (t, b) = error.userText()

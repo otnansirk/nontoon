@@ -175,8 +175,13 @@ for HU ↔ phone. Account login (PipePipe-style, age-restricted / members-only p
 - History page: big title, "Search watch history", grouped Today / Yesterday / weekday / date, ⋮ per video (Save to
   playlist, Remove from history), ⋮ top-right = Clear all (confirm).
 - Playlist page: cover, name, "Playlist · N videos", Rename / Delete (confirm) round buttons; ⋮ per video (Save to
-  another playlist, Remove). HU (≥720 dp wide): header panel left, videos right. No Play all / share / sort yet
-  (not provided).
+  another playlist, Remove). HU (≥720 dp wide): header panel left, videos right. No share / sort yet (not provided).
+- **Play all / Shuffle** (2026-12-31, `player/PlayQueue.kt`): Play all, Shuffle, or tapping a video plays the
+  playlist from there; the next video starts by itself (resolved only when its turn comes; unavailable or, offline,
+  not downloaded videos are skipped), resumes where it was left and goes into the history. Video page shows a bar
+  "<playlist> · 2 / 12 · Next: …" with previous / next / end. Next / previous also reach the MediaSession
+  (notification, steering-wheel buttons) through a ForwardingPlayer. Playing any video outside the playlist, or
+  closing the mini player, ends the queue.
 - Settings → Content → Personalize → Import from Google also reads the playlist CSVs in the same Takeout .zip
   (new `<title>-videos.csv` and older `<title>.csv` layouts; Liked videos / Watch later included when exported).
   Same name = merged, nothing removed. Takeout only has video ids: titles/channels are filled in from the site's

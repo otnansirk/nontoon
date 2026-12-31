@@ -37,6 +37,13 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         appScope.launch { history.load() }
         appScope.launch { runCatching { UpdateChecker.checkDaily(this@NontoonApp) } }
         PlayerHolder.onPosition = { url, pos -> appScope.launch { history.setPosition(url, pos) } }
+        // Play all: each next video resumes where it was left and goes into the history like a tapped one
+        io.github.otnansirk.nontoon.player.PlayQueue.onStart = { d ->
+            appScope.launch { history.addWatched(d.item) }
+            val saved = history.positionOf(d.item.url)
+            val durMs = d.item.durationSec * 1000
+            if (saved > 10_000 && (durMs <= 0 || saved < durMs - 30_000)) saved else 0L
+        }
     }
 
     // Small caches: HUs often have 2-4 GB RAM

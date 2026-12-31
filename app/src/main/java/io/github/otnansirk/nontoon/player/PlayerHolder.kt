@@ -112,7 +112,10 @@ object PlayerHolder {
             override fun onPlayerError(error: PlaybackException) = recover(error)
             override fun onPlaybackStateChanged(state: Int) {
 
-                if (state == Player.STATE_ENDED) _now.value?.let { onPosition?.invoke(it.detail.item.url, 0) }
+                if (state == Player.STATE_ENDED) {
+                    _now.value?.let { onPosition?.invoke(it.detail.item.url, 0) }
+                    PlayQueue.onEnded() // Play all: the next video of the playlist
+                }
             }
         })
         exo = p
@@ -126,6 +129,7 @@ object PlayerHolder {
      * a long video, and audio-only just switches the video track off. Progressive files are the fallback.
      */
     fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long = 0) {
+        PlayQueue.onPlay(detail.item.url)
         if (_now.value?.detail?.item?.url != detail.item.url) {
             recoverStage = 0
             loadSegments(context, detail)
@@ -225,7 +229,11 @@ object PlayerHolder {
         p.prepare()
     }
 
+    /** The queue started the next video while the app is in the background: keep "audio only until back". */
+    internal fun markAutoAudio() { _now.value = _now.value?.copy(autoAudio = true) }
+
     fun stop() {
+        PlayQueue.clear()
         segmentJob?.cancel(); skipJob?.cancel()
         savePosition()
         saveJob?.cancel()

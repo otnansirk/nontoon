@@ -94,6 +94,12 @@ private fun NontoonRoot(app: NontoonApp) {
     var fullscreen by remember { mutableStateOf(false) }
     if (now == null || now?.audioOnly == true) fullscreen = false
 
+    // Play all moved to the next video: the open video page follows it
+    LaunchedEffect(Unit) {
+        io.github.otnansirk.nontoon.player.PlayQueue.advanced.collect { item ->
+            if (nav.current is Screen.Video) nav.open(Screen.Video(item))
+        }
+    }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = !fullscreen && nav.canGoBack) { nav.back() }
     SystemBars(hidden = fullscreen)

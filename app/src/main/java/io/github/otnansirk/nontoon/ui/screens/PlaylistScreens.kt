@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,13 +77,18 @@ fun PlaylistScreen(id: String, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) 
         onDismiss = { deleting = false }) { deleting = false; Playlists.delete(id) }
     saving?.let { SaveDialog(it) { saving = null } }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Tapping a video (or Play all / Shuffle) plays the playlist from there, like the site
+    val playFrom: (Int, Boolean) -> Unit = { i, shuffle ->
+        io.github.otnansirk.nontoon.player.PlayQueue.start(context, p, i, shuffle)?.let(onOpen)
+    }
     val listState = rememberLazyListState()
     val videos: LazyListScope.() -> Unit = {
         if (p.entries.isEmpty()) item(key = "empty") {
             Text("No videos yet. Tap Save under a video to add it here.", fontSize = 13.sp, color = Obsidian.TextMuted, modifier = Modifier.padding(16.dp))
         }
-        items(p.entries, key = { it.item.url }) { e ->
-            LibraryVideoRow(e.item, { onOpen(e.item) }, listOf(
+        itemsIndexed(p.entries, key = { _, e -> e.item.url }) { i, e ->
+            LibraryVideoRow(e.item, { playFrom(i, false) }, listOf(
                 MenuAction("Save to another playlist") { saving = e.item },
                 MenuAction("Remove from playlist", danger = true) { Playlists.remove(id, e.item.url) },
             ))
@@ -97,7 +103,7 @@ fun PlaylistScreen(id: String, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) 
                         .verticalScroll(rememberScrollState())
                 ) {
                     IconAction(Icons.Back, "Back", onBack, Modifier.padding(4.dp))
-                    Header(p, { renaming = true }, { deleting = true })
+                    Header(p, playFrom, { renaming = true }, { deleting = true })
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp, end = 8.dp), content = videos)
             }
@@ -112,7 +118,7 @@ fun PlaylistScreen(id: String, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) 
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item(key = "header") {
                         Box(Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(backdrop())) {
-                            Header(p, { renaming = true }, { deleting = true })
+                            Header(p, playFrom, { renaming = true }, { deleting = true })
                         }
                     }
                     item(key = "gap") { Box(Modifier.padding(top = 8.dp)) }
@@ -127,7 +133,7 @@ fun PlaylistScreen(id: String, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) 
 private fun backdrop() = Brush.verticalGradient(listOf(Obsidian.Track, Obsidian.Panel, Obsidian.Background))
 
 @Composable
-private fun Header(p: Playlist, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun Header(p: Playlist, onPlay: (Int, Boolean) -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier.fillMaxWidth().widthIn(max = 520.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Obsidian.SubPanel),
@@ -139,7 +145,18 @@ private fun Header(p: Playlist, onRename: () -> Unit, onDelete: () -> Unit) {
         }
         Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Obsidian.Text, lineHeight = 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text("Playlist · ${videoCount(p.entries.size)}", fontSize = 12.sp, color = Obsidian.TextMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (p.entries.isNotEmpty()) {
+                Row(
+                    Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Obsidian.Selected)
+                        .clickable { onPlay(0, false) }.padding(start = 18.dp, end = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Play, null, tint = Obsidian.Background, modifier = Modifier.size(20.dp))
+                    Text("Play all", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Background)
+                }
+                if (p.entries.size > 1) RoundAction(Icons.Shuffle, "Shuffle", { onPlay(0, true) })
+            }
             RoundAction(Icons.Pencil, "Rename", onRename)
             RoundAction(Icons.Trash, "Delete playlist", onDelete)
         }
