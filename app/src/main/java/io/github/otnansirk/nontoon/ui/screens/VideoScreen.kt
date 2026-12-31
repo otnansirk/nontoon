@@ -172,9 +172,16 @@ private fun Main(
             }
         }
     }
-    Text(item.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, lineHeight = 22.sp)
-    Text(Format.meta(item), fontSize = 12.sp, color = Obsidian.TextMuted)
-    DownloadAction(detail?.takeIf { it.audio.isNotEmpty() }, item.url)
+    // imported playlist entries may not have a title yet: the loaded page fills it in
+    val shown = detail?.item?.takeIf { item.title.isEmpty() } ?: item
+    Text(shown.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, lineHeight = 22.sp)
+    Text(Format.meta(shown), fontSize = 12.sp, color = Obsidian.TextMuted)
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        io.github.otnansirk.nontoon.ui.components.SaveAction(detail?.item ?: item)
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+            DownloadAction(detail?.takeIf { it.audio.isNotEmpty() }, item.url)
+        }
+    }
     when {
         error != null -> {
             val (t, b) = error.userText()

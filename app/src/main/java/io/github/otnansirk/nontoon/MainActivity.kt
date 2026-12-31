@@ -113,11 +113,23 @@ private fun NontoonRoot(app: NontoonApp) {
                         feeds = app.feeds,
                         onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
+                        onDownloads = { nav.open(Screen.Downloads) },
+                        onYou = { nav.open(Screen.You) },
+                    )
+                    Screen.You -> io.github.otnansirk.nontoon.ui.screens.YouScreen(
+                        history = app.history,
+                        onBack = nav::back,
+                        onSearch = { nav.open(Screen.Search()) },
+                        onSettings = { nav.open(Screen.Settings) },
                         onHistory = { nav.open(Screen.History) },
                         onDownloads = { nav.open(Screen.Downloads) },
-                        onSettings = { nav.open(Screen.Settings) },
+                        onOpen = { nav.open(Screen.Video(it)) },
+                        onOpenPlaylist = { nav.open(Screen.Playlist(it.id)) },
                     )
                     Screen.History -> HistoryScreen(app.history, onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
+                    is Screen.Playlist -> io.github.otnansirk.nontoon.ui.screens.PlaylistScreen(
+                        s.id, onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) },
+                    )
                     Screen.Downloads -> io.github.otnansirk.nontoon.ui.screens.DownloadsScreen(onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
                     Screen.Settings -> SettingsScreen(history = app.history, onBack = nav::back)
                     is Screen.Search -> SearchScreen(

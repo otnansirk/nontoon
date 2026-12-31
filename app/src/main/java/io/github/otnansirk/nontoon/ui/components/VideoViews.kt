@@ -213,7 +213,7 @@ fun NontoonError.userText(): Pair<String, String> = when (this) {
 fun Throwable.asNontoon(): NontoonError = this as? NontoonError ?: NontoonError.Broken(this)
 
 /** Starts loading the video's stream info the moment a finger touches the card (saves ~0.1–0.3 s per open). */
-private fun Modifier.prefetchOnTouch(url: String): Modifier = pointerInput(url) {
+internal fun Modifier.prefetchOnTouch(url: String): Modifier = pointerInput(url) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         io.github.otnansirk.nontoon.data.VideoRepository.prefetch(url)

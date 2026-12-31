@@ -71,4 +71,43 @@ class TakeoutImportTest {
         assertEquals("Regardé ", TakeoutImport.commonPrefix(listOf("Regardé A b", "Regardé C", "Regardé D e")))
         assertEquals("", TakeoutImport.commonPrefix(listOf("Lagu A", "Berita B", "Lagu C")))
     }
+
+    @Test fun playlistCsvNewLayout() {
+        val csv = "Video ID,Playlist video creation timestamp\nAAAAAAAAAAA,2024-01-02T03:04:05+00:00\nBBBBBBBBBBB,2024-01-03T03:04:05+00:00\n"
+        val p = TakeoutImport.parsePlaylistCsv(csv, "Takeout/YouTube and YouTube Music/playlists/Road trip-videos.csv")!!
+        assertEquals("Road trip", p.name)
+        assertEquals(listOf("AAAAAAAAAAA", "BBBBBBBBBBB"), p.videos.map { it.first.url.takeLast(11) })
+        assertTrue(p.videos[0].second > 0)
+        assertEquals("", p.videos[0].first.title) // filled later from oEmbed
+    }
+
+    @Test fun playlistCsvOldLayout() {
+        val csv = "Playlist Id,Channel Id,Time Created,Time Updated,Title,Description,Visibility\n" +
+            "PLxyz,UCabc,2020-01-01 00:00:00 UTC,2020-01-02 00:00:00 UTC,\"Lagu, Santai\",,Private\n\n" +
+            "Video Id,Time Added\nCCCCCCCCCCC,2020-01-01 00:00:00 UTC\n"
+        val p = TakeoutImport.parsePlaylistCsv(csv, "playlists/whatever.csv")!!
+        assertEquals("Lagu, Santai", p.name)
+        assertEquals(1, p.videos.size)
+    }
+
+    @Test fun metadataCsvIsNotAPlaylist() {
+        val csv = "Playlist ID,Add new videos to top,Playlist title (original)\nPLabcdefghijklmnopqrstuvwxyz012345,False,Road trip\n"
+        assertEquals(null, TakeoutImport.parsePlaylistCsv(csv, "playlists/playlists.csv"))
+        val subs = "Channel Id,Channel Url,Channel Title\nUCabcdefghijklmnopqrstuv,http://x,Name\n"
+        assertEquals(null, TakeoutImport.parsePlaylistCsv(subs, "subscriptions/subscriptions.csv"))
+    }
+
+    @Test fun zipReadsHistoryAndPlaylists() {
+        val bytes = ByteArrayOutputStream().also { b ->
+            ZipOutputStream(b).use { z ->
+                z.putNextEntry(ZipEntry("Takeout/YouTube and YouTube Music/history/watch-history.json")); z.write(json.toByteArray())
+                z.putNextEntry(ZipEntry("Takeout/YouTube and YouTube Music/playlists/playlists.csv")); z.write("Playlist ID,x\nPL1,y\n".toByteArray())
+                z.putNextEntry(ZipEntry("Takeout/YouTube and YouTube Music/playlists/Watch later-videos.csv"))
+                z.write("Video ID,Playlist video creation timestamp\nDDDDDDDDDDD,2024-01-02T03:04:05+00:00\n".toByteArray())
+            }
+        }.toByteArray()
+        val r = TakeoutImport.readAll(bytes.inputStream(), "takeout.zip")
+        assertEquals(2, r.watched.size)
+        assertEquals(listOf("Watch later"), r.playlists.map { it.name })
+    }
 }

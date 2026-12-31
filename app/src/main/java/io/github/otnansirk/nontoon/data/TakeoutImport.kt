@@ -14,24 +14,42 @@ import java.util.zip.ZipInputStream
 object TakeoutImport {
     class Watched(val item: VideoItem, val watchedAt: Long)
 
+    /** A playlist from Takeout: its title and videos (only ids are exported, so titles are empty for now). */
+    class ImportedPlaylist(val name: String, val videos: List<Pair<VideoItem, Long>>)
+
+    class Result(val watched: List<Watched>, val playlists: List<ImportedPlaylist>)
+
     /** Newest first, one entry per video (its latest watch). Empty when the file holds no watch history. */
-    fun read(input: InputStream, name: String?): List<Watched> {
+    fun read(input: InputStream, name: String?): List<Watched> = readAll(input, name).watched
+
+    /** Watch history + playlists from a Takeout .zip, or one extracted file (history .json/.html or a playlist .csv). */
+    fun readAll(input: InputStream, name: String?): Result {
         val head = input.buffered()
         head.mark(4)
         val zip = head.read() == 'P'.code && head.read() == 'K'.code
         head.reset()
-        val raw = if (zip) fromZip(head) else parse(head.readBytes().toString(Charsets.UTF_8), name)
-        return raw.groupBy { it.item.url }.map { (_, v) -> v.maxBy { it.watchedAt } }.sortedByDescending { it.watchedAt }
+        if (zip) return fromZip(head)
+        val text = head.readBytes().toString(Charsets.UTF_8)
+        if (name?.endsWith(".csv") == true) return Result(emptyList(), listOfNotNull(parsePlaylistCsv(text, name)))
+        return Result(latest(parse(text, name)), emptyList())
     }
 
-    /** Picks the watch-history file inside the archive (folder names are translated, so match loosely). */
-    private fun fromZip(input: InputStream): List<Watched> {
+    private fun latest(raw: List<Watched>) =
+        raw.groupBy { it.item.url }.map { (_, v) -> v.maxBy { it.watchedAt } }.sortedByDescending { it.watchedAt }
+
+    /** Picks the watch-history file and every playlist CSV inside the archive (folder names are translated). */
+    private fun fromZip(input: InputStream): Result {
         var best: List<Watched> = emptyList()
         var bestScore = -1
+        val playlists = ArrayList<ImportedPlaylist>()
         ZipInputStream(input).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
                 val n = e.name.lowercase()
+                if (!e.isDirectory && n.endsWith(".csv")) {
+                    parsePlaylistCsv(z.readBytes().toString(Charsets.UTF_8), e.name)?.let { playlists += it }
+                    continue
+                }
                 if (e.isDirectory || !(n.endsWith(".json") || n.endsWith(".html"))) continue
                 val score = when {
                     "watch-history" in n || "watch history" in n -> 3
@@ -45,7 +63,62 @@ object TakeoutImport {
                 if (found.isNotEmpty()) { best = found; bestScore = score }
             }
         }
-        return best
+        return Result(latest(best), playlists)
+    }
+
+    private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
+
+    /**
+     * A playlist CSV. Current Takeout: "<title>-videos.csv" with rows "Video ID,Playlist video creation timestamp".
+     * Older Takeout: "<title>.csv" with a header block (… Title …), a blank line, then "Video Id,Time Added" rows.
+     * Files without video rows (playlists.csv metadata, subscriptions.csv) give null.
+     */
+    internal fun parsePlaylistCsv(text: String, path: String): ImportedPlaylist? {
+        val lines = text.removePrefix("\uFEFF").lines()
+        var title: String? = null
+        val videos = ArrayList<Pair<VideoItem, Long>>()
+        lines.forEachIndexed { i, line ->
+            val cells = csvCells(line)
+            if (cells.isEmpty()) return@forEachIndexed
+            // old layout: header "Playlist Id,Channel Id,Time Created,Time Updated,Title,…" then the values row
+            if (i == 0 && cells.size >= 5 && cells[0].contains("Playlist", ignoreCase = true)) {
+                val t = cells.indexOfFirst { it.equals("Title", ignoreCase = true) }
+                if (t >= 0) title = lines.getOrNull(1)?.let(::csvCells)?.getOrNull(t)?.takeIf { it.isNotBlank() }
+                return@forEachIndexed
+            }
+            val id = cells[0].trim()
+            if (!VIDEO_ID.matches(id)) return@forEachIndexed
+            val at = cells.getOrNull(1)?.let { ts ->
+                runCatching { java.time.OffsetDateTime.parse(ts.trim().replace(" UTC", "Z")).toInstant().toEpochMilli() }.getOrNull()
+                    ?: runCatching { java.time.Instant.parse(ts.trim()).toEpochMilli() }.getOrNull()
+            } ?: 0L
+            videos += VideoItem(
+                url = "https://www.youtube.com/watch?v=$id", title = "", channel = "", channelUrl = null, durationSec = -1,
+                thumbnailUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg", viewCount = -1, uploadedAt = null, isLive = false,
+            ) to at
+        }
+        if (videos.isEmpty()) return null
+        val file = path.substringAfterLast('/').substringBeforeLast('.')
+        val name = title ?: file.removeSuffix("-videos").removeSuffix("-video").trim().ifEmpty { "Imported playlist" }
+        return ImportedPlaylist(name, videos.distinctBy { it.first.url })
+    }
+
+    /** Splits one CSV line (quoted cells with "" escapes). */
+    private fun csvCells(line: String): List<String> {
+        if (line.isBlank()) return emptyList()
+        val out = ArrayList<String>(); val cur = StringBuilder(); var quoted = false; var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                quoted && c == '"' && line.getOrNull(i + 1) == '"' -> { cur.append('"'); i++ }
+                c == '"' -> quoted = !quoted
+                c == ',' && !quoted -> { out += cur.toString(); cur.clear() }
+                else -> cur.append(c)
+            }
+            i++
+        }
+        out += cur.toString()
+        return out
     }
 
     internal fun parse(text: String, name: String?): List<Watched> {

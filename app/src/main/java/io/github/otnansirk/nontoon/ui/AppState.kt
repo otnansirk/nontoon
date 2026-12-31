@@ -8,8 +8,11 @@ sealed interface Screen {
     data class Search(val query: String? = null) : Screen
     data class Video(val item: VideoItem) : Screen
     data object Settings : Screen
+    /** The "You" page: history, playlists, downloads (no account) */
+    data object You : Screen
     data object History : Screen
     data object Downloads : Screen
+    data class Playlist(val id: String) : Screen
 }
 
 /** Tiny back stack; no navigation library needed for three screens. */

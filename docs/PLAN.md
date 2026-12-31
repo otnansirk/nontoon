@@ -165,6 +165,23 @@ the later time); watch history cap raised 300 → 2000. Home "For you" then grow
 Next (owner, 2026-12-31): local playlists + subscriptions, then import those from Takeout too; a Nontoon backup file
 for HU ↔ phone. Account login (PipePipe-style, age-restricted / members-only playback only) maybe later.
 
+### Playlists ☑ (2026-12-31, checked on phone; Takeout playlist import unit-tested, real export not tried yet)
+- Local playlists in `filesDir/playlists.json` (`data/Playlists.kt`), videos in the order they were added.
+- Video page: **Save** next to Download → "Save to playlist" (tick/untick, New playlist). Shows "Saved" when the video is in one.
+- **You page** (owner 2026-12-31, layout modelled on the big video app's account page, Obsidian look, no account
+  block): Home keeps only Search + the sliders icon, which opens You. You = Search + gear (Settings) top-right,
+  **History** (sideways row, header opens the History page), **Library** (playlists with stacked tiles, "+" = new
+  playlist, ⋮ = Rename / Delete), **Downloads** last.
+- History page: big title, "Search watch history", grouped Today / Yesterday / weekday / date, ⋮ per video (Save to
+  playlist, Remove from history), ⋮ top-right = Clear all (confirm).
+- Playlist page: cover, name, "Playlist · N videos", Rename / Delete (confirm) round buttons; ⋮ per video (Save to
+  another playlist, Remove). HU (≥720 dp wide): header panel left, videos right. No Play all / share / sort yet
+  (not provided).
+- Settings → Content → Personalize → Import from Google also reads the playlist CSVs in the same Takeout .zip
+  (new `<title>-videos.csv` and older `<title>.csv` layouts; Liked videos / Watch later included when exported).
+  Same name = merged, nothing removed. Takeout only has video ids: titles/channels are filled in from the site's
+  public oEmbed endpoint (4 at a time, retried later when offline).
+
 ### Pull to reload ☑ (2026-12-31)
 Home feeds (Home, Music, Live, Podcast, custom) reload on pull-down. The indicator is the Nontoon mark
 (`InfinityLoader` in `ui/components/Splash.kt`): the ring fills while pulling and a piece runs round the infinity

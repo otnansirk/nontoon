@@ -30,6 +30,7 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         Extractor.init(this)
         io.github.otnansirk.nontoon.data.Network.init(this)
         io.github.otnansirk.nontoon.download.Downloads.init(this)
+        io.github.otnansirk.nontoon.data.Playlists.init(this)
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
         feeds = FeedStore(this)

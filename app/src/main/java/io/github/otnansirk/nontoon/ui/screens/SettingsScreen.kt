@@ -260,12 +260,21 @@ private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
         scope.launch {
             val result = runCatching {
                 val name = uri.lastPathSegment?.lowercase()
-                val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { io.github.otnansirk.nontoon.data.TakeoutImport.read(it, name) }.orEmpty()
-                }
-                if (list.isEmpty()) "No watch history found in that file" else {
-                    val added = history.importWatched(list)
-                    "Imported ${list.size} videos (${added} new, ${list.size - added} already here)"
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { io.github.otnansirk.nontoon.data.TakeoutImport.readAll(it, name) }
+                } ?: throw java.io.IOException()
+                val list = r.watched
+                if (list.isEmpty() && r.playlists.isEmpty()) "No watch history or playlists found in that file" else {
+                    val parts = ArrayList<String>()
+                    if (list.isNotEmpty()) {
+                        val added = history.importWatched(list)
+                        parts += "${list.size} watched videos (${added} new)"
+                    }
+                    if (r.playlists.isNotEmpty()) {
+                        val (lists, videos) = io.github.otnansirk.nontoon.data.Playlists.importAll(r.playlists)
+                        parts += if (lists == 0) "playlists already up to date" else "$lists playlists ($videos videos added)"
+                    }
+                    "Imported " + parts.joinToString(" and ")
                 }
             }
             importNote = result.getOrElse { "Couldn't read that file" }
@@ -285,14 +294,14 @@ private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("Import from Google", "Your watch history from Google Takeout", Modifier.weight(1f))
+                            Label("Import from Google", "Your watch history and playlists from Google Takeout", Modifier.weight(1f))
                             if (!importing) ObsidianTextAction("Import", { pickTakeout.launch(arrayOf("*/*")) })
                         }
                         Small("1. Open takeout.google.com and tap Deselect all")
-                        Small("2. Select YouTube and YouTube Music, with history only")
+                        Small("2. Select YouTube and YouTube Music, with history and playlists")
                         Small("3. Export and download the .zip file")
-                        Small("4. Tap Import and pick the .zip (or the watch-history file inside it)")
-                        Small("It is read on this device only and added to your history. Nothing here is removed.")
+                        Small("4. Tap Import and pick the .zip (or a file inside it)")
+                        Small("It is read on this device only. Videos are added to your history and playlists, nothing here is removed. Importing the same file again adds nothing twice.")
                         importNote?.let {
                             Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 4.dp))
                         }

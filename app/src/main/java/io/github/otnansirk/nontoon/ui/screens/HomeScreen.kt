@@ -132,9 +132,8 @@ fun HomeScreen(
     feeds: FeedStore,
     onSearch: () -> Unit,
     onOpen: (VideoItem) -> Unit,
-    onHistory: () -> Unit,
     onDownloads: () -> Unit,
-    onSettings: () -> Unit,
+    onYou: () -> Unit,
 ) {
     val list by feeds.feeds.collectAsState()
     var selected by rememberSaveable { mutableStateOf(HOME) }
@@ -165,9 +164,7 @@ fun HomeScreen(
                 NontoonLogo()
                 Box(Modifier.weight(1f))
                 IconAction(Icons.Search, "Search", onSearch)
-                IconAction(Icons.Download, "Downloads", onDownloads)
-                IconAction(Icons.History, "History", onHistory)
-                IconAction(Icons.Settings, "Settings", onSettings)
+                IconAction(Icons.Settings, "You", onYou)
             }
             LazyRow(
                 Modifier.fillMaxWidth().height(PILL_ROW),

@@ -76,6 +76,49 @@ object Icons {
         moveTo(12f, 4f); verticalLineTo(15f); moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
         moveTo(5f, 19f); horizontalLineTo(19f)
     }
+    /** Lines with a plus: save to a playlist */
+    val SavePlaylist = icon("save-playlist") {
+        moveTo(4f, 6f); horizontalLineTo(16f); moveTo(4f, 11f); horizontalLineTo(16f); moveTo(4f, 16f); horizontalLineTo(11f)
+        moveTo(18f, 13f); verticalLineTo(21f); moveTo(14f, 17f); horizontalLineTo(22f)
+    }
+    /** Lines with a tick: saved */
+    val Saved = icon("saved") {
+        moveTo(4f, 6f); horizontalLineTo(16f); moveTo(4f, 11f); horizontalLineTo(16f); moveTo(4f, 16f); horizontalLineTo(10f)
+        moveTo(13f, 17f); lineTo(16f, 20f); lineTo(21f, 14f)
+    }
+    val Check = icon("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
+    /** Library: stacked lines with a play mark (history + playlists) */
+    val Library = icon("library") {
+        moveTo(4f, 6f); horizontalLineTo(20f); moveTo(4f, 11f); horizontalLineTo(13f); moveTo(4f, 16f); horizontalLineTo(11f)
+        moveTo(16f, 12.5f); lineTo(21f, 15.5f); lineTo(16f, 18.5f); close()
+    }
+    /** Gear: opens Settings from the You page */
+    val Gear = icon("gear") {
+        val teeth = 8
+        val step = 2 * Math.PI / teeth
+        fun pt(r: Double, a: Double) = Pair((12 + r * kotlin.math.cos(a)).toFloat(), (12 + r * kotlin.math.sin(a)).toFloat())
+        for (i in 0 until teeth) {
+            val a = i * step
+            val p = listOf(pt(6.6, a - step * 0.30), pt(9.2, a - step * 0.16), pt(9.2, a + step * 0.16), pt(6.6, a + step * 0.30))
+            if (i == 0) moveTo(p[0].first, p[0].second) else lineTo(p[0].first, p[0].second)
+            p.drop(1).forEach { lineTo(it.first, it.second) }
+        }
+        close()
+        moveTo(12f, 9f); arcToRelative(3f, 3f, 0f, true, true, 0f, 6f); arcToRelative(3f, 3f, 0f, true, true, 0f, -6f)
+    }
+    /** Vertical dots: row menu */
+    val More = icon("more") {
+        moveTo(12f, 5f); lineTo(12f, 5.01f); moveTo(12f, 12f); lineTo(12f, 12.01f); moveTo(12f, 19f); lineTo(12f, 19.01f)
+    }
+    val Pencil = icon("pencil") {
+        moveTo(4f, 20f); lineTo(4.8f, 16.2f); lineTo(15.5f, 5.5f); lineTo(18.5f, 8.5f); lineTo(7.8f, 19.2f); close()
+        moveTo(13.5f, 7.5f); lineTo(16.5f, 10.5f)
+    }
+    val Trash = icon("trash") {
+        moveTo(4f, 7f); horizontalLineTo(20f); moveTo(9f, 7f); verticalLineTo(4.5f); horizontalLineTo(15f); verticalLineTo(7f)
+        moveTo(6.5f, 7f); lineTo(7.5f, 20f); horizontalLineTo(16.5f); lineTo(17.5f, 7f)
+        moveTo(10.5f, 11f); verticalLineTo(16f); moveTo(13.5f, 11f); verticalLineTo(16f)
+    }
     val Plus = icon("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("chevron-right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
     val Mic = icon("mic") {
