@@ -187,6 +187,19 @@ for HU ↔ phone. Account login (PipePipe-style, age-restricted / members-only p
   Same name = merged, nothing removed. Takeout only has video ids: titles/channels are filled in from the site's
   public oEmbed endpoint (4 at a time, retried later when offline).
 
+### Backup file (export / import) ◐ (2026-12-31, code + unit tests done; not tried on the phone yet)
+- Settings → Content → Personalize → BACKUP: **Export to file** / **Import from file** through the system file
+  picker (`data/Backup.kt`). One `.nontoon` file (gzip'd JSON, version 1): watch history with positions, searches,
+  playlists, Home feeds, settings (quality, audio first, SponsorBlock, region, icon, Wi-Fi only, auto update) and
+  the download list. Never the video files, never the download folder (it belongs to the device). No server.
+- Import merges, nothing removed: later watch wins, playlists match by id then name, feeds by search + live,
+  settings follow the backup. Local thumbnails are swapped for the site's on export.
+- Downloads from a backup are listed as state BACKUP: Downloads page section "From backup · N videos · ±size" with
+  Download all / Clear, ⬇ and Remove per video; the video page shows Download for them. Nothing starts by itself.
+- Linking: `Downloads.relink` reads the download folder (picked SD / USB folder, or the app folder) and turns
+  files named "… [videoId].mp4/.m4a" into finished downloads (a listed video, or a new entry from the file name with
+  a frame as thumbnail). Runs at app start, when the folder changes, when Downloads opens and after an import.
+
 ### Pull to reload ☑ (2026-12-31)
 Home feeds (Home, Music, Live, Podcast, custom) reload on pull-down. The indicator is the Nontoon mark
 (`InfinityLoader` in `ui/components/Splash.kt`): the ring fills while pulling and a piece runs round the infinity

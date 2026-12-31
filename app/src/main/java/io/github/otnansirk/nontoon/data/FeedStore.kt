@@ -30,6 +30,28 @@ class FeedStore(context: Context) {
 
     fun remove(id: String) = save(_feeds.value.filterNot { it.id == id })
 
+    /** Feed shortcuts for a backup file. */
+    fun exportJson(): JSONArray = JSONArray().apply {
+        _feeds.value.forEach { put(JSONObject().put("id", it.id).put("title", it.title).put("query", it.query).put("live", it.live)) }
+    }
+
+    /** Adds the backup's feeds that aren't here yet (same search + live = same feed). Returns how many were added. */
+    fun importJson(arr: JSONArray): Int {
+        var list = _feeds.value
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val q = o.optString("query").trim().ifEmpty { continue }
+            val live = o.optBoolean("live")
+            if (list.any { it.query.equals(q, true) && it.live == live }) continue
+            val id = o.optString("id").takeIf { id -> id.isNotEmpty() && list.none { it.id == id } } ?: ("c" + System.currentTimeMillis() + i)
+            list = list + Feed(id, o.optString("title").ifBlank { q }, q, live)
+            added++
+        }
+        if (added > 0) save(list)
+        return added
+    }
+
     private fun save(list: List<Feed>) {
         _feeds.value = list
         prefs.edit().putString(KEY, JSONArray().apply {

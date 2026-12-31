@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoItem
+import io.github.otnansirk.nontoon.data.portable
 import io.github.otnansirk.nontoon.data.toJson
 import io.github.otnansirk.nontoon.data.toVideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-enum class DlState { QUEUED, WAITING_WIFI, RUNNING, SAVING, PAUSED, FAILED, DONE }
+/** [BACKUP] = listed by an imported backup, not downloaded on this device yet (starts only when the user asks). */
+enum class DlState { QUEUED, WAITING_WIFI, RUNNING, SAVING, PAUSED, FAILED, DONE, BACKUP }
 
 /** What the user picked in the download dialog. [height] 0 = audio only. */
 data class DlRequest(val audioOnly: Boolean, val height: Int, val audioKbps: Int)
@@ -79,8 +81,136 @@ object Downloads {
     fun pause(id: String) = update(id) { if (it.state == DlState.DONE || it.state == DlState.SAVING) it else it.copy(state = DlState.PAUSED) }
 
     fun resume(context: Context, id: String) {
-        update(id) { if (it.state == DlState.PAUSED || it.state == DlState.FAILED) it.copy(state = DlState.QUEUED, error = null) else it }
+        update(id) { if (it.state == DlState.PAUSED || it.state == DlState.FAILED || it.state == DlState.BACKUP) it.copy(state = DlState.QUEUED, error = null) else it }
         start(context)
+    }
+
+    // --- backup -----------------------------------------------------------------------------------------------
+
+    /** "Download all" in the From backup section: queue every listed video (Wi-Fi only etc. still apply). */
+    fun downloadAllBackup(context: Context) {
+        set(_list.value.map { if (it.state == DlState.BACKUP) it.copy(state = DlState.QUEUED, error = null) else it })
+        start(context)
+    }
+
+    fun clearBackup() = set(_list.value.filter { it.state != DlState.BACKUP })
+
+    /** The download list for a backup file: what was downloaded or wanted, never the files themselves. */
+    fun exportJson(): JSONArray = JSONArray().apply {
+        _list.value.forEach { d ->
+            put(JSONObject().put("id", d.id).put("item", d.item.portable().toJson())
+                .put("audioOnly", d.request.audioOnly).put("height", d.request.height).put("audioKbps", d.request.audioKbps)
+                .put("label", d.label).put("size", d.totalBytes).put("fileName", fileNameOf(d)))
+        }
+    }
+
+    /** Videos from a backup that this device doesn't have yet are listed as [DlState.BACKUP]. Returns how many. */
+    fun importJson(arr: JSONArray): Int {
+        val have = _list.value.map { it.id }.toHashSet()
+        val fresh = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val item = o.optJSONObject("item")?.toVideoItem() ?: return@mapNotNull null
+            val id = o.optString("id").ifEmpty { return@mapNotNull null }
+            if (!have.add(id)) return@mapNotNull null
+            Download(
+                id, item, DlRequest(o.optBoolean("audioOnly"), o.optInt("height"), o.optInt("audioKbps")), o.optString("label"),
+                state = DlState.BACKUP, totalBytes = o.optLong("size", -1),
+            )
+        }
+        if (fresh.isNotEmpty()) set(_list.value + fresh)
+        return fresh.size
+    }
+
+    private fun fileNameOf(d: Download): String? {
+        val f = d.file ?: return null
+        if (!f.startsWith("content:")) return File(f).name
+        return runCatching {
+            app.contentResolver.query(Uri.parse(f), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    private val FILE_ID = Regex("\\[([A-Za-z0-9_-]{11})]\\.(mp4|m4a)$")
+
+    /**
+     * Links video files already in the download folder (e.g. a USB drive filled on another device): our file names
+     * end in "[videoId].mp4", so a listed video (from a backup, or one whose download didn't finish here) becomes
+     * downloaded without fetching it again, and unknown files are added from their name. Slow-ish (reads the
+     * folder and makes thumbnails): call off the main thread. Returns how many videos were linked.
+     */
+    fun relink(context: Context): Int {
+        val files = folderFiles(context)
+        if (files.isEmpty()) return 0
+        var linked = 0
+        for ((name, uri, size) in files) {
+            val m = FILE_ID.find(name) ?: continue
+            val id = m.groupValues[1]
+            val audio = m.groupValues[2] == "m4a"
+            val old = _list.value.firstOrNull { it.id == id }
+            if (old != null && (old.state == DlState.DONE && exists(old) || old.state == DlState.RUNNING || old.state == DlState.SAVING)) continue
+            val info = probe(context, uri)
+            val thumb = File(thumbsDir(context), "$id.jpg").let { t ->
+                if (t.length() == 0L) runCatching { info.frame?.let { b -> t.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) } } }
+                if (t.length() > 0) Uri.fromFile(t).toString() else null
+            }
+            val base = old?.item ?: VideoItem(
+                url = "https://www.youtube.com/watch?v=$id",
+                title = name.substringBeforeLast(" [").ifBlank { "Video" }, channel = "", channelUrl = null,
+                durationSec = info.durationSec, thumbnailUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                viewCount = -1, uploadedAt = null, isLive = false,
+            )
+            val d = (old ?: Download(id, base, DlRequest(audio, if (audio) 0 else info.height, 128),
+                if (audio) "Audio" else if (info.height > 0) "${info.height}p" else "Video")).copy(
+                item = base.copy(thumbnailUrl = thumb ?: base.thumbnailUrl), state = DlState.DONE,
+                file = if (uri.scheme == "file") uri.path else uri.toString(),
+                doneBytes = size, totalBytes = size, error = null,
+            )
+            set(listOf(d) + _list.value.filter { it.id != id })
+            linked++
+        }
+        return linked
+    }
+
+    private class Probe(val durationSec: Long, val height: Int, val frame: android.graphics.Bitmap?)
+
+    private fun probe(context: Context, uri: Uri): Probe {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(context, uri)
+            val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1
+            val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val frame = if (h > 0) runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 27)
+                    r.getScaledFrameAtTime(minOf(ms / 10, 30_000L).coerceAtLeast(0) * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 270)
+                else r.getFrameAtTime(minOf(ms / 10, 30_000L).coerceAtLeast(0) * 1000)
+            }.getOrNull() else null
+            Probe(if (ms > 0) ms / 1000 else -1, h, frame)
+        } catch (_: Exception) { Probe(-1, 0, null) } finally { runCatching { r.release() } }
+    }
+
+    /** (name, uri, size) of the files in "Nontoon Downloads" where downloads go now (not created when missing). */
+    private fun folderFiles(context: Context): List<Triple<String, Uri, Long>> {
+        val tree = folder(context) ?: return internalDir(context).listFiles().orEmpty()
+            .filter { it.isFile }.map { Triple(it.name, Uri.fromFile(it), it.length()) }
+        return runCatching {
+            val rootId = DocumentsContract.getTreeDocumentId(tree)
+            val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE)
+            val dirId = context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId), cols, null, null, null)?.use { c ->
+                var found: String? = null
+                while (c.moveToNext()) if (c.getString(1) == FOLDER && c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) { found = c.getString(0); break }
+                found
+            } ?: return emptyList()
+            val out = ArrayList<Triple<String, Uri, Long>>()
+            context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, dirId), cols, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    out += Triple(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)), c.getLong(3))
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
     }
 
     fun remove(id: String) {

@@ -31,6 +31,8 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         io.github.otnansirk.nontoon.data.Network.init(this)
         io.github.otnansirk.nontoon.download.Downloads.init(this)
         io.github.otnansirk.nontoon.data.Playlists.init(this)
+        // A USB drive / SD card filled on another device: its videos count as downloaded, offline too
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { io.github.otnansirk.nontoon.download.Downloads.relink(this@NontoonApp) } }
         history = HistoryStore(this)
         feed = FeedRepository(this, history)
         feeds = FeedStore(this)

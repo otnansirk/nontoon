@@ -79,6 +79,32 @@ class HistoryStore(context: Context) {
         return added
     }
 
+    /** History for a backup file (local thumbnails swapped for the site's, so they work on another device). */
+    fun exportJson(): JSONObject = JSONObject()
+        .put("watched", JSONArray().apply { _watched.value.forEach { put(it.copy(item = it.item.portable()).toJson()) } })
+        .put("searches", JSONArray(_searches.value))
+
+    /**
+     * Merges a backup's history: nothing removed; for a video in both, the later watch wins (with its position).
+     * Searches from the backup are added after ours. Returns how many videos were new.
+     */
+    suspend fun importJson(root: JSONObject): Int {
+        val incoming = root.optJSONArray("watched")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toEntry() } }.orEmpty()
+        val byUrl = _watched.value.associateBy { it.item.url }.toMutableMap()
+        var added = 0
+        for (e in incoming) {
+            val old = byUrl[e.item.url]
+            if (old == null) { byUrl[e.item.url] = e; added++ }
+            else if (e.watchedAt > old.watchedAt) byUrl[e.item.url] = old.copy(watchedAt = e.watchedAt, positionMs = e.positionMs)
+        }
+        _watched.value = byUrl.values.sortedByDescending { it.watchedAt }.take(MAX_WATCH)
+        val searches = root.optJSONArray("searches")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
+        _searches.value = (_searches.value + searches.filter { q -> q.isNotBlank() && _searches.value.none { it.equals(q, true) } })
+            .distinctBy { it.lowercase() }.take(MAX_SEARCH)
+        save()
+        return added
+    }
+
     suspend fun clearWatched() {
         _watched.value = emptyList()
         save()

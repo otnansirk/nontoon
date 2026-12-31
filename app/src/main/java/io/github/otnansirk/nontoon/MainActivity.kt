@@ -137,7 +137,7 @@ private fun NontoonRoot(app: NontoonApp) {
                         s.id, onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) },
                     )
                     Screen.Downloads -> io.github.otnansirk.nontoon.ui.screens.DownloadsScreen(onBack = nav::back, onOpen = { nav.open(Screen.Video(it)) })
-                    Screen.Settings -> SettingsScreen(history = app.history, onBack = nav::back)
+                    Screen.Settings -> SettingsScreen(history = app.history, feeds = app.feeds, onBack = nav::back)
                     is Screen.Search -> SearchScreen(
                         initialQuery = s.query,
                         history = app.history,

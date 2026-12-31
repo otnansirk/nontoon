@@ -87,6 +87,43 @@ object Playlists {
         return touched to added
     }
 
+    /** All playlists for a backup file (local thumbnails swapped for the site's). */
+    fun exportJson(): JSONArray = JSONArray().apply {
+        _list.value.forEach { p ->
+            put(JSONObject().put("id", p.id).put("name", p.name).put("createdAt", p.createdAt)
+                .put("entries", JSONArray().apply { p.entries.forEach { put(it.item.portable().toJson().put("addedAt", it.addedAt)) } }))
+        }
+    }
+
+    /**
+     * Merges a backup's playlists: the same playlist (same id, or else same name) gets the videos it lacks at the
+     * end; others are added. Nothing is removed. Returns (playlists touched, videos added).
+     */
+    fun importJson(arr: JSONArray): Pair<Int, Int> {
+        var lists = _list.value
+        var touched = 0
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val es = o.optJSONArray("entries") ?: JSONArray()
+            val entries = (0 until es.length()).mapNotNull { j -> es.optJSONObject(j)?.let { e -> e.toVideoItem()?.let { PlaylistEntry(it, e.optLong("addedAt")) } } }
+            val id = o.optString("id"); val name = o.optString("name").ifBlank { "Playlist" }
+            val existing = lists.firstOrNull { it.id == id } ?: lists.firstOrNull { it.name.equals(name, true) }
+            if (existing == null) {
+                lists = lists + Playlist(id.ifBlank { UUID.randomUUID().toString() }, name, entries.distinctBy { it.item.url }, o.optLong("createdAt", System.currentTimeMillis()))
+                touched++; added += entries.size
+                continue
+            }
+            val have = existing.entries.map { it.item.url }.toHashSet()
+            val fresh = entries.filter { have.add(it.item.url) }
+            if (fresh.isEmpty()) continue
+            touched++; added += fresh.size
+            lists = lists.map { if (it.id == existing.id) it.copy(entries = it.entries + fresh) else it }
+        }
+        set(lists)
+        return touched to added
+    }
+
     // --- details for imported videos (title / channel) ---------------------------------------------------------
 
     private val http by lazy { OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build() }

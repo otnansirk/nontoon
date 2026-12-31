@@ -49,7 +49,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun DownloadsScreen(onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
     val context = LocalContext.current
-    val list by Downloads.list.collectAsState()
+    val all by Downloads.list.collectAsState()
+    val list = all.filter { it.state != DlState.BACKUP }
+    val backup = all.filter { it.state == DlState.BACKUP }
+    // Files already in the download folder (e.g. a USB drive filled on another device) are picked up here
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Downloads.relink(context) } } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.Back, "Back", onBack)
@@ -65,14 +69,61 @@ fun DownloadsScreen(onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
                 )
             }
         }
-        if (list.isEmpty()) {
+        if (all.isEmpty()) {
             Box(Modifier.weight(1f)) {
                 MessageState("No downloads yet", "Tap Download under a video to watch it later without a connection.")
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 items(list, key = { it.id }) { d -> DownloadRow(d, onOpen) }
+                if (backup.isNotEmpty()) {
+                    item(key = "backup-header") { BackupHeader(backup) }
+                    items(backup, key = { it.id }) { d -> BackupRow(d) }
+                }
             }
+        }
+    }
+}
+
+/** "From backup · 12 videos · ±3.4 GB" with Download all and Clear (two taps). */
+@Composable
+private fun BackupHeader(backup: List<Download>) {
+    val context = LocalContext.current
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
+    val size = backup.sumOf { it.totalBytes.coerceAtLeast(0) }
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("From backup", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text)
+            Text(
+                listOfNotNull(if (backup.size == 1) "1 video" else "${backup.size} videos", if (size > 0) "±${Format.size(size)}" else null).joinToString(" · "),
+                fontSize = 12.sp, color = Obsidian.TextMuted
+            )
+        }
+        ObsidianTextAction(if (armed) "Tap again" else "Clear", { if (armed) { armed = false; Downloads.clearBackup() } else armed = true })
+        ObsidianTextAction("Download all", { Downloads.downloadAllBackup(context) })
+    }
+}
+
+/** A video listed by an imported backup, not on this device yet: download it, or drop it from the list. */
+@Composable
+private fun BackupRow(d: Download) {
+    val context = LocalContext.current
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Thumbnail(d.item, Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(d.item.title, fontSize = 14.sp, color = Obsidian.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+            Text(listOfNotNull(d.label.ifBlank { null }, if (d.totalBytes > 0) "±${Format.size(d.totalBytes)}" else null).joinToString(" · "),
+                fontSize = 12.sp, color = Obsidian.TextMuted, maxLines = 1)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            IconAction(Icons.Download, "Download", { Downloads.resume(context, d.id) })
+            ObsidianTextAction(if (armed) "Tap again" else "Remove", { if (armed) { armed = false; Downloads.remove(d.id) } else armed = true })
         }
     }
 }
@@ -108,7 +159,7 @@ private fun DownloadRow(d: Download, onOpen: (VideoItem) -> Unit) {
             when (d.state) {
                 DlState.RUNNING, DlState.QUEUED, DlState.WAITING_WIFI -> ObsidianTextAction("Pause", { Downloads.pause(d.id) })
                 DlState.PAUSED, DlState.FAILED -> ObsidianTextAction("Resume", { Downloads.resume(context, d.id) })
-                DlState.DONE, DlState.SAVING -> Unit
+                DlState.DONE, DlState.SAVING, DlState.BACKUP -> Unit
             }
             ObsidianTextAction(if (armed) "Tap again" else "Delete", {
                 if (armed) { armed = false; Downloads.remove(d.id) } else armed = true

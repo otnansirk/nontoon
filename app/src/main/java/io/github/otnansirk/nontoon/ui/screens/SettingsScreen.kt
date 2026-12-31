@@ -64,11 +64,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
+fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.data.FeedStore, onBack: () -> Unit) {
     var licences by remember { mutableStateOf(false) }
     var personalize by remember { mutableStateOf(false) }
     if (licences) { LicencesPage(onBack = { licences = false }); return }
-    if (personalize) { PersonalizePage(history, onBack = { personalize = false }); return }
+    if (personalize) { PersonalizePage(history, feeds, onBack = { personalize = false }); return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
@@ -83,6 +83,8 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null && runCatching { Downloads.setFolder(context, tree) }.isSuccess) {
             customFolder = true; location = Downloads.locationPath(context)
+            // videos already in that folder (e.g. filled on another device) count as downloaded
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { Downloads.relink(context) } }
         }
     }
     var autoUpdate by remember { mutableStateOf(UpdateChecker.autoCheck(context)) }
@@ -184,7 +186,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { personalize = true },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Label("Personalize", "Bring in your watch history for better recommendations", Modifier.weight(1f))
+                        Label("Personalize", "Import from Google, backup and restore", Modifier.weight(1f))
                         Icon(Icons.ChevronRight, null, tint = Obsidian.TextMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
                 }
@@ -247,7 +249,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
 
 /** Personalize: bring the user's own history in (Google Takeout import). One tap away from Content. */
 @Composable
-private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
+private fun PersonalizePage(history: HistoryStore, feeds: io.github.otnansirk.nontoon.data.FeedStore, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -281,6 +283,36 @@ private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
             importing = false
         }
     }
+    // Nontoon backup file: written / read through the system file picker, no server
+    var busy by remember { mutableStateOf(false) }
+    var backupNote by remember { mutableStateOf<String?>(null) }
+    val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; backupNote = "Saving…"
+        scope.launch {
+            backupNote = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { io.github.otnansirk.nontoon.data.Backup.export(context, history, feeds, it) }
+                        ?: throw java.io.IOException()
+                }
+                "Saved. Open it on the other device with Import from file."
+            }.getOrElse { "Couldn't save the backup" }
+            busy = false
+        }
+    }
+    val importFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; backupNote = "Importing…"
+        scope.launch {
+            backupNote = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { io.github.otnansirk.nontoon.data.Backup.import(context, history, feeds, it) }
+                        ?: throw java.io.IOException()
+                }.summary()
+            }.getOrElse { if (it.message == "Not a Nontoon backup") "That file isn't a Nontoon backup" else "Couldn't read that file" }
+            busy = false
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.Back, "Back", onBack)
@@ -305,6 +337,25 @@ private fun PersonalizePage(history: HistoryStore, onBack: () -> Unit) {
                         importNote?.let {
                             Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 4.dp))
                         }
+                    }
+                }
+
+                Section("BACKUP")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label("Export to file", "History, playlists, Home feeds, settings and the downloads list. Not the video files.", Modifier.weight(1f))
+                            if (!busy) ObsidianTextAction("Export", { exportTo.launch(io.github.otnansirk.nontoon.data.Backup.fileName()) })
+                        }
+                        ObsidianHairline()
+                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label("Import from file", "A .nontoon file from another phone or head unit. Merged with what's here, nothing is removed.", Modifier.weight(1f))
+                            if (!busy) ObsidianTextAction("Import", { importFrom.launch(arrayOf("*/*")) })
+                        }
+                        backupNote?.let {
+                            Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                        }
+                        Small("Move the file with a USB drive, SD card or Share. Videos you downloaded show up in Downloads, ready to download again (or found right away on a USB drive or SD card that already has them).")
                     }
                 }
             }

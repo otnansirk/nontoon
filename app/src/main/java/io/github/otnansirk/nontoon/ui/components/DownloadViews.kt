@@ -55,6 +55,7 @@ fun Download.statusText(): String = when (state) {
     DlState.PAUSED -> "Paused" + (if (totalBytes > 0) " · ${(progress * 100).toInt()}%" else "")
     DlState.FAILED -> error ?: "Download failed"
     DlState.DONE -> "Downloaded · $label" + (if (totalBytes > 0) " · ${Format.size(totalBytes)}" else "")
+    DlState.BACKUP -> "Not on this device · $label" + (if (totalBytes > 0) " · ±${Format.size(totalBytes)}" else "")
 }
 
 /**
@@ -82,6 +83,7 @@ fun DownloadAction(detail: VideoDetail?, url: String) {
             dl.state == DlState.RUNNING || dl.state == DlState.QUEUED || dl.state == DlState.WAITING_WIFI ->
                 ObsidianTextAction("Pause", { Downloads.pause(dl.id) })
             dl.state == DlState.PAUSED || dl.state == DlState.FAILED -> ObsidianTextAction("Resume", { Downloads.resume(context, dl.id) })
+            dl.state == DlState.BACKUP -> IconTextAction(Icons.Download, "Download") { Downloads.resume(context, dl.id) }
             else -> Unit
         }
     }
