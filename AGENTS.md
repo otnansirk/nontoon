@@ -62,8 +62,9 @@ where the plan lives (`docs/PLAN.md`).
 - No ads, no analytics, no crash reporting to third parties, no location. Watch history stays on the device.
 - Known third-party calls: the video site itself, (until a local decoder exists) the extractor's fallback
   signature decoder `api.pipepipe.dev`, and SponsorBlock `sponsor.ajay.app` (**on by default**, owner 2026-12-30;
-  only a 4-character SHA-256 prefix of the video id is sent; can be switched off in Settings). Don't add others
-  without the owner.
+  only a 4-character SHA-256 prefix of the video id is sent; can be switched off in Settings), and for playback tokens (SABR, owner 2027-01-01) the site's own anti-bot
+  services `www.google.com/js/th/...` (challenge script) and `jnn-pa.googleapis.com` (GenerateIT), the same ones
+  the site's web player and PipePipe use (`player/PoToken.kt`). Don't add others without the owner.
 
 **HU-first UI**
 - Every screen must fit a **1024x600** landscape HU and still work on a phone (portrait).

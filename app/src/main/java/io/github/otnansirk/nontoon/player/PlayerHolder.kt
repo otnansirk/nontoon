@@ -177,7 +177,55 @@ object PlayerHolder {
             playLocal(context, detail, dl, audioOnly || dl.request.audioOnly, startMs)
             return
         }
+        if (detail.sabr != null) { playSabr(detail, audioOnly, startMs); return }
         play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null)
+    }
+
+    // --- SABR (the site's newer protocol, player/sabr) -----------------------------------------------------------
+
+    private var sabrJob: Job? = null
+
+    /**
+     * Plays a SABR detail. Building the source talks to the site (session + first timelines), so it happens off the
+     * main thread; the page shows the player as loading meanwhile. Audio only: the lowest video is fetched with its
+     * track switched off (a SABR source always carries both).
+     */
+    private fun playSabr(d: VideoDetail, audioOnly: Boolean, startMs: Long, playWhenReady: Boolean = true) {
+        val sabr = d.sabr ?: return
+        val p = player(appContext)
+        ensureService()
+        val cap = PlayerPrefs.qualityCap(appContext)
+        val track = d.video.filter { it.height in 1..cap }.maxByOrNull { it.height } ?: d.video.minByOrNull { it.height }
+        val fetched = if (audioOnly) d.video.minByOrNull { it.height } else track
+        val audioId = audioChoice.takeIf { choiceUrl == d.item.url } ?: Tracks.defaultAudioId(d.audio)
+        _now.value = NowPlaying(d, audioOnly, if (audioOnly) null else track?.label)
+            .copy(audioTrackId = audioId, subtitleKey = subKey.takeIf { subFile != null })
+        sabrJob?.cancel()
+        sabrJob = scope.launch {
+            val source = try {
+                withContext(Dispatchers.IO) {
+                    val spec = io.github.otnansirk.nontoon.player.sabr.SabrSessionHelper.createSourceSpec(
+                        sabr.info.videoId, fetched?.let { io.github.otnansirk.nontoon.data.SabrSource.itagOf(it.url) } ?: 0,
+                        audioId, sabr.audioStreams, sabr.info
+                    )
+                    io.github.otnansirk.nontoon.player.sabr.SabrDashMediaSource(
+                        appContext, mediaItem(d).buildUpon().setUri("sabr://" + sabr.info.videoId).build(), spec, startMs
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Nontoon", "SABR source failed", e)
+                if (_now.value?.detail?.item?.url == d.item.url) notice("Can't play this video right now")
+                return@launch
+            }
+            if (_now.value?.detail?.item?.url != d.item.url) return@launch
+            applyTracks(p, videoOff = audioOnly)
+            p.setMediaSource(withSubtitle(source), startMs.coerceAtLeast(0))
+            p.prepare()
+            p.playWhenReady = playWhenReady
+            startSaving()
+        }
     }
 
     private fun playLocal(context: Context, detail: VideoDetail, dl: Download, audioOnly: Boolean, startMs: Long) {
@@ -202,6 +250,7 @@ object PlayerHolder {
     }
 
     private fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long, useHls: Boolean) {
+        if (detail.sabr != null) { playSabr(detail, audioOnly, startMs); return }
         val p = player(context)
         ensureService()
         val source = buildSource(detail, audioOnly, useHls) ?: run { notice("Can't play this video right now"); return }
@@ -290,6 +339,7 @@ object PlayerHolder {
         val p = exo ?: return
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
+        if (!n.offline && n.detail.sabr != null) { playSabr(n.detail, n.audioOnly, pos, wasPlaying); return }
         val source = if (n.offline) {
             val uri = Downloads.done(n.detail.item.url)?.uri ?: return
             withSubtitle(
@@ -375,6 +425,7 @@ object PlayerHolder {
         }
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
+        if (n.detail.sabr != null) { playSabr(n.detail, audioOnly, pos, wasPlaying); _now.value = _now.value?.copy(autoAudio = auto && audioOnly); return }
         val source = buildSource(n.detail, audioOnly) ?: return
         _now.value = n.copy(audioOnly = audioOnly, quality = if (audioOnly) null else source.second?.label, autoAudio = auto && audioOnly)
         p.setMediaSource(source.first, pos)
@@ -389,6 +440,7 @@ object PlayerHolder {
         if (n.hls || n.offline) { applyTracks(p, videoOff = n.audioOnly); return }
         if (n.audioOnly) return
         val pos = p.currentPosition
+        if (n.detail.sabr != null) { playSabr(n.detail, false, pos, p.playWhenReady); return }
         val source = buildSource(n.detail, false) ?: return
         _now.value = n.copy(quality = source.second?.label)
         p.setMediaSource(source.first, pos)
@@ -511,6 +563,7 @@ object PlayerHolder {
                 // Same kind of source failed twice: try the other kind (HLS <-> progressive files)
                 recoverStage = 2
                 val d = _now.value?.detail ?: return
+                if (d.sabr != null) { notice("Can't play this video right now"); return }
                 if (n.hls && (d.video.isNotEmpty() || d.audio.isNotEmpty())) play(appContext, d, n.audioOnly, pos, useHls = false)
                 else if (!n.hls && d.hlsUrl != null) play(appContext, d, n.audioOnly, pos, useHls = true)
             }

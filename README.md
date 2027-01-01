@@ -36,6 +36,8 @@ git submodule update --remote extractor
 
 - [PipePipeExtractor](https://github.com/InfinityLoop1308/PipePipeExtractor) (GPL-3.0), based on
   [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0)
+- [PipePipe](https://github.com/InfinityLoop1308/PipePipeClient) (GPL-3.0): the playback token (BotGuard) helpers in
+  `app/src/main/assets/po_token.js`
 - [AndroidX Media3](https://developer.android.com/media/media3) (Apache-2.0)
 
 ## License

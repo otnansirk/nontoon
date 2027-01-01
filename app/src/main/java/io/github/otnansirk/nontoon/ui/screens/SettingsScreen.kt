@@ -66,17 +66,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.data.FeedStore, onBack: () -> Unit) {
     var licences by remember { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf(false) }
+    var versionTaps by remember { mutableIntStateOf(0) }
     // Opened with a backup file from another app: straight to Personalize, which asks before importing
     val pendingBackup by io.github.otnansirk.nontoon.data.Backup.pending.collectAsState()
     var personalize by remember { mutableStateOf(pendingBackup != null) }
     LaunchedEffect(pendingBackup) { if (pendingBackup != null) personalize = true }
     if (licences) { LicencesPage(onBack = { licences = false }); return }
+    if (diagnostics) { DiagnosticsPage(onBack = { diagnostics = false }); return }
     if (personalize) { PersonalizePage(history, feeds, onBack = { personalize = false }); return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
     var audioFirst by remember { mutableStateOf(PlayerPrefs.audioFirst(context)) }
     var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
+    var method by remember { mutableStateOf(PlayerPrefs.playbackMethod(context)) }
     var region by remember { mutableStateOf(Extractor.savedRegion(context)) }
     var regionOpen by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly(context)) }
@@ -147,6 +151,32 @@ fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.dat
                             Modifier.weight(1f)
                         )
                         ObsidianToggle(sponsorBlock, { sponsorBlock = it; PlayerPrefs.setSponsorBlock(context, it) })
+                    }
+                    ObsidianHairline()
+                    // Auto: plain files first, the site's newer method only when needed. Lets users get around a
+                    // broken method themselves until the next update.
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val methods = @Composable { m: Modifier ->
+                            ObsidianSegmentedRow(m) {
+                                listOf("auto" to "Auto", "classic" to "Classic", "sabr" to "New").forEach { (k, label) ->
+                                    ObsidianSegment(label, method == k) { method = k; PlayerPrefs.setPlaybackMethod(context, k) }
+                                }
+                            }
+                        }
+                        val sub = if (io.github.otnansirk.nontoon.player.PoToken.hasWebView())
+                            "Auto uses the newer streaming method only when a video needs it. It runs the site's browser check in a hidden page"
+                        else "This device has no working Android System WebView, so only Classic is possible"
+                        if (maxWidth >= 480.dp) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Label("Playback method", sub, Modifier.weight(1f))
+                                methods(Modifier.width(240.dp))
+                            }
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Label("Playback method", sub)
+                                methods(Modifier.fillMaxWidth())
+                            }
+                        }
                     }
                 }
 
@@ -241,7 +271,11 @@ fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.dat
 
                 Section("ABOUT")
                 ObsidianCard(Modifier.fillMaxWidth()) {
-                    InfoRow("Version", BuildConfig.VERSION_NAME)
+                    // Tapped 7 times: the hidden Diagnostics page (device facts + playback token test, for bug reports)
+                    Box(Modifier.clickable(interactionSource = null, indication = null) {
+                        versionTaps++
+                        if (versionTaps >= 7) { versionTaps = 0; diagnostics = true }
+                    }) { InfoRow("Version", BuildConfig.VERSION_NAME) }
                     ObsidianHairline()
                     LinkRow("License") { licences = true }
                 }
@@ -407,6 +441,7 @@ private fun LicencesPage(onBack: () -> Unit) {
                         )
                         Text("Credits", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
                         Small("PipePipeExtractor (GPL-3.0), based on NewPipeExtractor (GPL-3.0)")
+                        Small("Playback token helpers from PipePipe (GPL-3.0)")
                         Small("AndroidX Media3, Jetpack Compose (Apache-2.0)")
                         Small("OkHttp (Apache-2.0) · Coil (Apache-2.0)")
                         Text("Privacy", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Text, modifier = Modifier.padding(top = 6.dp))
@@ -416,6 +451,82 @@ private fun LicencesPage(onBack: () -> Unit) {
                                 "(api.pipepipe.dev), which receives only those strings."
                         )
                         Small("Not affiliated with any video platform.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Hidden Diagnostics page (Settings → About → tap "Version" 7 times): the device facts that matter for playback
+ * and a playback token test (see player/PoToken). Nothing is sent anywhere by this page except the test's own
+ * requests to the site; "Copy report" puts the text on the clipboard for the user to paste into a bug report.
+ */
+@Composable
+private fun DiagnosticsPage(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<io.github.otnansirk.nontoon.player.PoToken.Report?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    val info = remember { io.github.otnansirk.nontoon.player.PoToken.deviceInfo(context) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.Back, "Back", onBack)
+            Text("Diagnostics", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Obsidian.Text, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Section("DEVICE")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    info.forEachIndexed { i, (k, v) ->
+                        if (i > 0) ObsidianHairline()
+                        InfoRow(k, v)
+                    }
+                }
+                Section("PLAYBACK TOKEN")
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label(
+                                "Test playback token",
+                                "Runs the site's browser check in a hidden page, for the newer streaming method",
+                                Modifier.weight(1f)
+                            )
+                            if (running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Obsidian.Text, strokeWidth = 2.dp)
+                            else ObsidianTextAction("Run", {
+                                running = true; copied = false
+                                scope.launch {
+                                    report = io.github.otnansirk.nontoon.player.PoToken.diagnose(context)
+                                    running = false
+                                }
+                            })
+                        }
+                        report?.let { r ->
+                            ObsidianHairline()
+                            InfoRow("Result", if (r.ok) "OK · ${r.tokenBytes} bytes · ${r.binding}" else "Failed")
+                            r.error?.let { Text(it, fontSize = 12.sp, color = Obsidian.Error, modifier = Modifier.padding(bottom = 8.dp)) }
+                            r.stages.forEach { (k, ms) -> ObsidianHairline(); InfoRow(k, "$ms ms") }
+                            ObsidianHairline(); InfoRow("Total", "${r.stages.sumOf { it.second }} ms")
+                            ObsidianHairline(); InfoRow("App memory", "${r.appRamBeforeMb} → ${r.appRamAfterMb} MB")
+                            ObsidianHairline(); InfoRow("Free memory", "${r.systemFreeBeforeMb} MB, lowest ${r.systemFreeLowestMb} MB")
+                        }
+                    }
+                }
+                ObsidianCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Label("Copy report", if (copied) "Copied. Paste it into a bug report on GitHub." else "Device facts and the test result as text", Modifier.weight(1f))
+                        ObsidianTextAction("Copy", {
+                            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Nontoon diagnostics",
+                                io.github.otnansirk.nontoon.player.PoToken.reportText(context, report)))
+                            copied = true
+                        })
                     }
                 }
             }
@@ -486,9 +597,13 @@ private fun Label(title: String, sub: String?, modifier: Modifier = Modifier) {
 
 @Composable
 private fun InfoRow(title: String, value: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(title, null, Modifier.weight(1f))
-        Text(value, fontSize = 13.sp, color = Obsidian.TextMuted)
+    // The title keeps one line; a long value (e.g. the WebView package + version) wraps instead
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(title, null, Modifier.padding(end = 16.dp))
+        Text(
+            value, fontSize = 13.sp, color = Obsidian.TextMuted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f)
+        )
     }
 }
 

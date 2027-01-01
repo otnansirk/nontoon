@@ -247,3 +247,48 @@ Local subscriptions, autoplay next, chapters, captions.
 - App icon: simple monochrome mark in Obsidian style; who makes it?
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).
 - minSdk 26 is assumed (same as RioSense HUs).
+
+### SABR + playback tokens (0.4.0) ◐ (step 1 done 2027-01-01)
+Why: the site's newer streaming protocol (SABR) is where it is heading; the extractor's default client ("mweb")
+already returns only SABR. We play plain files + HLS through the "visionos" client today (see 0.3.2). Plan (owner,
+2027-01-01): keep the light route first and add SABR as an **automatic fallback** when it returns nothing or hits
+the bot check, so low-end HUs only pay the WebView cost when they must; a manual "Playback method: Auto / Classic
+/ SABR" setting; clear messages when a device cannot do it (no WebView, too old); no telemetry (a hidden
+Diagnostics page with "Copy report" for bug reports instead). Extra hosts approved by the owner (2027-01-01):
+`www.google.com/js/th/...` and `jnn-pa.googleapis.com`, the site's own anti-bot services (same as PipePipe).
+1. ☑ Playback token (`player/PoToken.kt`, `assets/po_token.js` with PipePipe's BotGuard helpers): the app reads
+   the site page, a hidden WebView (no network of its own) runs the challenge, the app gets the integrity token,
+   the WebView mints. Hidden Diagnostics page: Settings → About → tap "Version" 7 times (device facts, "Run"
+   token test with per-step times and memory, "Copy report"). Results, all OK:
+   | Device | WebView | Total | App memory |
+   |---|---|---|---|
+   | Phone, Android 14 | 159 | 2.3 s | +44 MB |
+   | Emulator Android 8, 2 GB, 1024x600 | 58 | 1.3 s | +30 MB |
+   | Emulator Android 9, 2 GB, 1024x600 | 66 | 31 s (emulator DNS, ~10 s per request; on-device steps < 0.5 s) | +34 MB |
+   | Emulator Android 11, 2 GB, 1024x600 | 91 | OK | – |
+   The stock "default" (non-Google) emulator images ship a WebView the system cannot load: the test now stops
+   at once with "No working Android System WebView on this device" (real HUs can be like this too).
+2. ☑ SABR player (2027-01-01): `player/sabr/` is PipePipe's SABR player ported (GPL-3.0, credited in each file):
+   a generated DASH manifest whose segments come from the extractor's `YoutubeSabrSession`; ExoPlayer 2 → Media3,
+   PipePipe's backoff notification / media cache / audio selector replaced (Nontoon picks the original or chosen
+   language track, no DRC, AAC first). New dependency: `media3-exoplayer-dash`. Tokens come from
+   `PoToken.Provider` (the extractor's resolver; one minter while its integrity token is valid, WebView closed
+   after 10 min unused). SABR tracks carry "sabr:<itag>" urls in `VideoDetail` + `VideoDetail.sabr`; the source
+   is built off the main thread (`PlayerHolder.playSabr`). Checked on the Android 11 / 2 GB / 1024x600 emulator:
+   720p H.264 + AAC plays, +10 s and a jump to 40:17 work, quality 480p switch, audio only (only the audio
+   segments are fetched), next video (old session released); app 205 MB PSS while playing, segment spool ~1 MB.
+   Phone (Infinix, Android 14): plays too; the first mweb request once got "Sign in to confirm you're not a bot"
+   with a fresh token, so a blocked SABR fetch now retries once with a new minter, and a forced "New" that
+   still fails falls back to the classic client.
+3. ◐ Fallback: `VideoRepository.fetchDetail` asks the light client first and SABR ("mweb") only when it returns
+   nothing playable or is blocked; Settings → Playback → "Playback method: Auto / Classic / New" (Classic never,
+   New always). Devices without a WebView never try SABR. Not done: remembering a device whose token route failed,
+   and seeing the Auto fallback happen for real (the light client works today).
+4. ☑ SABR downloads (2027-01-01): `player/sabr/SabrDownloader.java` (Nontoon's own, on the ported
+   `SabrMediaBridge`) writes a track as its initialization segment + every media segment in order, i.e. the
+   same fragmented MP4 a plain download gives, so `download/Fmp4` joins it as before. Resumable per segment
+   ("<part>.seq" = next segment + file length). Sizes in the Download sheet come from the SABR formats'
+   content length. Checked on the Android 11 emulator with "New" forced: 480p 2:15 video (H.264 + AAC,
+   5.9 MB, ffmpeg decodes it fully), audio-only 13:51 (13 MB), pause → resume on an 18:29 video (complete file),
+   and a downloaded SABR video plays from the file without opening a SABR session.
+5. ☐ Token cache (reuse the minter while its integrity token is valid; cache the challenge script).

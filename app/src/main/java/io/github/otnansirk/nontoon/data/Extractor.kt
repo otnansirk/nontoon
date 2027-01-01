@@ -35,6 +35,20 @@ object Extractor {
      * extractor bump.
      */
     private const val PLAYER_CLIENT = "visionos"
+    private const val SABR_CLIENT = "mweb"
+    private val clientLock = Any()
+
+    /** PlayerPrefs.playbackMethod, kept here for the data layer (set at start and when changed). */
+    @Volatile var playbackMethod: String = "auto"
+
+    /**
+     * Runs [block] with the extractor asking as [client] ("mweb" = SABR streams). The client is a global setting of
+     * the extractor, so stream fetches take turns.
+     */
+    fun <T> withClient(sabr: Boolean, block: () -> T): T = synchronized(clientLock) {
+        NewPipe.setYoutubePlayerClient(if (sabr) SABR_CLIENT else PLAYER_CLIENT)
+        try { block() } finally { NewPipe.setYoutubePlayerClient(PLAYER_CLIENT) }
+    }
 
     @Synchronized
     fun init(context: Context, region: String = savedRegion(context), locale: Locale = Locale.getDefault()) {
@@ -43,6 +57,10 @@ object Extractor {
         country = region.ifEmpty { deviceCountry(context) }
         NewPipe.init(OkHttpDownloader(), Localization(language, country), ContentCountry(country))
         NewPipe.setYoutubePlayerClient(PLAYER_CLIENT)
+        io.github.otnansirk.nontoon.player.PoToken.Provider.init(context)
+        playbackMethod = io.github.otnansirk.nontoon.player.PlayerPrefs.playbackMethod(context)
+        // SABR segments left over from a killed process (the player deletes them on release)
+        Thread { runCatching { java.io.File(context.cacheDir, "sabr-segments").deleteRecursively() } }.start()
         done = true
     }
 

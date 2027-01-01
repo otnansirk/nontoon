@@ -62,7 +62,7 @@ object VideoRepository {
             if (!fresh) detailCache[url]?.takeIf { now - it.first < DETAIL_TTL_MS }?.let { return it.second }
             // One request per video at a time: two parallel fetches of the same video make the site reject the
             // stream URLs of the first one (HTTP 403), so a touch-down prefetch and the page share one request.
-            inFlight[url]?.takeIf { !fresh } ?: prefetchScope.async { StreamInfo.getInfo(yt, url).toDetail() }.also { d ->
+            inFlight[url]?.takeIf { !fresh } ?: prefetchScope.async { fetchDetail(url) }.also { d ->
                 inFlight[url] = d
                 d.invokeOnCompletion { synchronized(detailCache) { if (inFlight[url] === d) inFlight.remove(url) } }
             }
@@ -117,6 +117,41 @@ object VideoRepository {
         isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
     )
 
+    /**
+     * Plain files / HLS through the light client first; the site's newer protocol (SABR, needs a playback token from
+     * a hidden WebView) only when those are missing or the light client hits the bot check ("auto"), never
+     * ("classic") or always ("sabr"). Devices without a working WebView never try SABR.
+     */
+    private fun fetchDetail(url: String): VideoDetail {
+        val method = Extractor.playbackMethod
+        val canSabr = io.github.otnansirk.nontoon.player.PoToken.hasWebView()
+        fun sabrOnce() = Extractor.withClient(sabr = true) { StreamInfo.getInfo(yt, url) }.toDetail()
+        // The site sometimes still asks for a bot check on the first token: once more with a fresh one
+        fun sabr() = runCatching { sabrOnce() }.getOrElse { e ->
+            if (map(e) !is NontoonError.Blocked) throw e
+            io.github.otnansirk.nontoon.player.PoToken.Provider.reset()
+            sabrOnce()
+        }
+        if (method == "sabr" && canSabr) {
+            // "New" forced but it failed: a video through the classic way beats an error
+            return runCatching { sabr() }.getOrElse { e ->
+                android.util.Log.w("Nontoon", "SABR failed, using classic: ${e.message}")
+                runCatching { Extractor.withClient(sabr = false) { StreamInfo.getInfo(yt, url) }.toDetail() }.getOrElse { throw e }
+            }
+        }
+        val classic = runCatching { Extractor.withClient(sabr = false) { StreamInfo.getInfo(yt, url) }.toDetail() }
+        val d = classic.getOrNull()
+        val playable = d != null && (d.video.isNotEmpty() || d.audio.isNotEmpty() || d.hlsUrl != null)
+        if (playable || method == "classic" || !canSabr) return classic.getOrThrow()
+        val err = classic.exceptionOrNull()
+        // Only worth a second request when the light client gave nothing playable or was stopped by the bot check
+        if (err != null && map(err) !is NontoonError.Blocked && map(err) !is NontoonError.Broken) throw err
+        return runCatching { sabr() }.getOrElse { e ->
+            android.util.Log.w("Nontoon", "SABR fallback failed: ${e.message}")
+            d ?: throw (err ?: e)
+        }
+    }
+
     private fun StreamInfo.toDetail(): VideoDetail {
         val live = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM
         val progressiveVideo = (videoStreams.map { it to false } + videoOnlyStreams.map { it to true })
@@ -142,6 +177,32 @@ object VideoRepository {
                 )
             }
             .sortedByDescending { it.bitrateKbps }
+        // SABR (the mweb client): no per-file URLs; the tracks carry "sabr:<itag>" and the player drives a session
+        val sabrAudio = audioStreams.filter { it.deliveryMethod == DeliveryMethod.SABR }
+        val sabrInfo = (sabrAudio.firstOrNull()?.deliveryMethodInfo
+            ?: videoOnlyStreams.firstOrNull { it.deliveryMethod == DeliveryMethod.SABR }?.deliveryMethodInfo)
+            as? org.schabi.newpipe.extractor.services.youtube.sabr.YoutubeSabrInfo
+        val useSabr = sabrInfo != null && progressiveVideo.isEmpty() && progressiveAudio.isEmpty()
+        fun sabrSize(itag: Int): Long = sabrInfo?.formats?.firstOrNull { it.itag == itag }?.contentLength?.takeIf { it > 0 } ?: -1
+        val sabrVideo = if (!useSabr) emptyList() else videoOnlyStreams
+            .filter { it.deliveryMethod == DeliveryMethod.SABR }
+            .map { s ->
+                VideoTrack(
+                    SabrSource.SCHEME + s.itag, s.height.coerceAtLeast(0), s.resolution.orEmpty(), s.format?.mimeType,
+                    videoOnly = true, codec = s.codec, bitrate = s.bitrate, sizeBytes = sabrSize(s.itag),
+                )
+            }
+            .sortedWith(compareByDescending<VideoTrack> { it.height }.thenBy { if (it.h264) 0 else if (it.mimeType == "video/mp4") 1 else 2 })
+            .distinctBy { it.height }
+        val sabrAudioTracks = if (!useSabr) emptyList() else sabrAudio.filter { !it.isDrc }
+            .map {
+                AudioTrack(
+                    SabrSource.SCHEME + it.itag, it.averageBitrate, it.format?.mimeType,
+                    trackId = it.audioTrackId, trackName = it.audioTrackName, locale = it.audioLocale,
+                    sizeBytes = sabrSize(it.itag),
+                )
+            }
+            .sortedByDescending { it.bitrateKbps }
         return VideoDetail(
             item = VideoItem(
                 url = url, title = name.orEmpty(), channel = uploaderName.orEmpty(), channelUrl = uploaderUrl,
@@ -151,8 +212,8 @@ object VideoRepository {
             ),
             description = description?.content.orEmpty(),
             likeCount = likeCount,
-            video = progressiveVideo,
-            audio = progressiveAudio,
+            video = if (useSabr) sabrVideo else progressiveVideo,
+            audio = if (useSabr) sabrAudioTracks else progressiveAudio,
             hlsUrl = hlsUrl.takeIf { !it.isNullOrEmpty() },
             related = relatedItems.orEmpty().toVideoItems().distinctBy { it.url },
             subtitles = subtitles.orEmpty().mapNotNull { sub ->
@@ -166,6 +227,7 @@ object VideoRepository {
                     content = content, isUrl = sub.isUrl,
                 )
             }.distinctBy { it.key },
+            sabr = if (useSabr) SabrSource(sabrInfo!!, sabrAudio) else null,
         )
     }
 

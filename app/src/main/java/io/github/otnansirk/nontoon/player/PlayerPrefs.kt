@@ -14,6 +14,18 @@ object PlayerPrefs {
     fun setQualityCap(context: Context, cap: Int) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt("quality_cap", cap).apply()
 
+    /**
+     * How videos are fetched: "auto" = plain files / HLS first, the site's newer protocol (SABR, needs a WebView
+     * token) only when those are missing; "classic" = never SABR; "sabr" = always SABR.
+     */
+    fun playbackMethod(context: Context): String =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("playback_method", "auto") ?: "auto"
+
+    fun setPlaybackMethod(context: Context, method: String) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("playback_method", method).apply()
+        io.github.otnansirk.nontoon.data.Extractor.playbackMethod = method
+    }
+
     /** Skip sponsor segments with SponsorBlock (owner: on by default). */
     fun sponsorBlock(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("sponsorblock", true)

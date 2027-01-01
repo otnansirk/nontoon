@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.ui)
     implementation(libs.media3.hls)
+    implementation(libs.media3.dash) // SABR: segments fed through a generated DASH manifest
     implementation(libs.media3.okhttp)
 
     implementation(libs.pipepipe.extractor)

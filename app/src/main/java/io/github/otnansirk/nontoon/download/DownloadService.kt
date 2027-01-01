@@ -137,9 +137,32 @@ class DownloadService : Service() {
 
             var base = 0L
             val progress: (Long) -> Unit = { n -> Downloads.update(id) { it.copy(doneBytes = base + n) } }
-            fetch(id, audio.url, aPart, progress)
-            base = aPart.length()
-            if (video != null) fetch(id, video.url, vPart, progress)
+            val sabr = detail.sabr
+            if (sabr != null) {
+                // The site's newer protocol: no file URLs, the segments come through a SABR session
+                val spec = io.github.otnansirk.nontoon.player.sabr.SabrSessionHelper.createSourceSpec(
+                    sabr.info.videoId,
+                    io.github.otnansirk.nontoon.data.SabrSource.itagOf((video ?: detail.video.minByOrNull { it.height })?.url ?: ""),
+                    audio.trackId, sabr.audioStreams, sabr.info
+                )
+                var lastReport = 0L
+                val sabrProgress = io.github.otnansirk.nontoon.player.sabr.SabrDownloader.Progress { n ->
+                    checkActive(id)
+                    progress(n)
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport > 700) {
+                        lastReport = now
+                        Downloads.get(id)?.let { notify(notification(it.item.title, null, it.progress)) }
+                    }
+                }
+                io.github.otnansirk.nontoon.player.sabr.SabrDownloader.download(this, spec, true, aPart, sabrProgress)
+                base = aPart.length()
+                if (video != null) io.github.otnansirk.nontoon.player.sabr.SabrDownloader.download(this, spec, false, vPart, sabrProgress)
+            } else {
+                fetch(id, audio.url, aPart, progress)
+                base = aPart.length()
+                if (video != null) fetch(id, video.url, vPart, progress)
+            }
 
             checkActive(id)
             Downloads.update(id) { it.copy(state = DlState.SAVING) }

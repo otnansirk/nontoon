@@ -80,7 +80,20 @@ data class VideoDetail(
     val hlsUrl: String?,            // live streams (and a fallback for VOD)
     val related: List<VideoItem>,
     val subtitles: List<SubtitleTrack> = emptyList(),
+    /** Set when the streams came through the site's newer protocol (SABR); tracks then use "sabr:<itag>" urls. */
+    val sabr: SabrSource? = null,
 )
+
+/** What the SABR player (player/sabr) needs: the session info and the extractor's audio list for the spec. */
+class SabrSource(
+    val info: org.schabi.newpipe.extractor.services.youtube.sabr.YoutubeSabrInfo,
+    val audioStreams: List<org.schabi.newpipe.extractor.stream.AudioStream>,
+) {
+    companion object {
+        const val SCHEME = "sabr:"
+        fun itagOf(url: String): Int = url.removePrefix(SCHEME).toIntOrNull() ?: 0
+    }
+}
 
 /** The few failure cases the UI distinguishes. */
 sealed class NontoonError(message: String, cause: Throwable? = null) : Exception(message, cause) {
