@@ -31,6 +31,15 @@ import io.github.otnansirk.nontoon.data.SkipSegment
 import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.data.VideoTrack
+import io.github.otnansirk.nontoon.data.SubtitleTrack
+import io.github.otnansirk.nontoon.data.Tracks
+import androidx.media3.common.Format
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleExtractor
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import io.github.otnansirk.nontoon.download.Download
 import io.github.otnansirk.nontoon.download.Downloads
 import androidx.media3.datasource.DefaultDataSource
@@ -58,6 +67,10 @@ data class NowPlaying(
     val hls: Boolean = false,
     /** Playing the downloaded file (audio-only = video track switched off, no reload). */
     val offline: Boolean = false,
+    /** Language track playing (videos with original + dubbed sound); null = the video has only one. */
+    val audioTrackId: String? = null,
+    /** Caption shown ([io.github.otnansirk.nontoon.data.SubtitleTrack.key]); null = off. */
+    val subtitleKey: String? = null,
 )
 
 /**
@@ -110,6 +123,13 @@ object PlayerHolder {
             }
 
             override fun onPlayerError(error: PlaybackException) = recover(error)
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                tracks.groups.filter { it.isSelected && it.type == C.TRACK_TYPE_AUDIO }.forEach { g ->
+                    (0 until g.length).filter { g.isTrackSelected(it) }.forEach { i ->
+                        android.util.Log.i("Nontoon", "audio track: ${g.getTrackFormat(i).language} ${g.getTrackFormat(i).label}")
+                    }
+                }
+            }
             override fun onPlaybackStateChanged(state: Int) {
 
                 if (state == Player.STATE_ENDED) {
@@ -129,6 +149,22 @@ object PlayerHolder {
      * a long video, and audio-only just switches the video track off. Progressive files are the fallback.
      */
     fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long = 0) {
+        player(context)
+        resolveChoices(detail)
+        // A caption is on: get its file first (a failed caption download must never stop playback)
+        if (subKey != null && subFile == null && !online(context)) subKey = null
+        if (subKey != null && subFile == null) {
+            val url = detail.item.url
+            scope.launch {
+                fetchSubtitle(detail)
+                if (choiceUrl == url) startPlay(context, detail, audioOnly, startMs)
+            }
+            return
+        }
+        startPlay(context, detail, audioOnly, startMs)
+    }
+
+    private fun startPlay(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long) {
         PlayQueue.onPlay(detail.item.url)
         if (_now.value?.detail?.item?.url != detail.item.url) {
             recoverStage = 0
@@ -148,10 +184,13 @@ object PlayerHolder {
         val p = player(context)
         ensureService()
         val uri = dl.uri ?: return
-        val source = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appContext))
-            .createMediaSource(mediaItem(detail).buildUpon().setUri(uri).build())
+        val source = withSubtitle(
+            ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appContext))
+                .createMediaSource(mediaItem(detail).buildUpon().setUri(uri).build())
+        )
         applyTracks(p, videoOff = audioOnly)
         _now.value = NowPlaying(detail, audioOnly, if (dl.request.audioOnly) null else "${dl.request.height}p", offline = true)
+            .copy(subtitleKey = subKey.takeIf { subFile != null })
         p.setMediaSource(source, startMs.coerceAtLeast(0))
         p.prepare()
         p.play()
@@ -169,19 +208,146 @@ object PlayerHolder {
         val hls = source.second == null && detail.hlsUrl != null && (useHls || detail.item.isLive || detail.video.isEmpty())
         applyTracks(p, videoOff = audioOnly && hls)
         _now.value = NowPlaying(detail, audioOnly, if (audioOnly || hls) null else source.second?.label, hls = hls)
+            .copy(audioTrackId = audioChoice ?: Tracks.defaultAudioId(detail.audio), subtitleKey = subKey.takeIf { subFile != null })
         p.setMediaSource(source.first, startMs.coerceAtLeast(0))
         p.prepare()
         p.play()
         startSaving()
     }
 
-    /** Quality cap, H.264 first (hardware decoders on old HUs), and the video track on/off for HLS audio-only. */
+    /**
+     * Quality cap, H.264 first (hardware decoders on old HUs), the video track on/off for HLS audio-only, the
+     * language track (HLS carries all of them; without a preference the player would pick the device language,
+     * i.e. a dub) and the caption.
+     */
     private fun applyTracks(p: ExoPlayer, videoOff: Boolean) {
+        val d = _now.value?.detail?.takeIf { it.item.url == choiceUrl } ?: pendingDetail
+        val audioLang = d?.let { Tracks.localeOf(it.audio, audioChoice) }
+        val textLang = subKey?.takeIf { subFile != null }?.substringBefore('|')
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setMaxVideoSize(Int.MAX_VALUE, PlayerPrefs.qualityCap(appContext))
             .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, videoOff)
+            .setPreferredAudioLanguages(*listOfNotNull(audioLang).toTypedArray())
+            .setPreferredTextLanguages(*listOfNotNull(textLang).toTypedArray())
+            .setSelectUndeterminedTextLanguage(textLang != null)
             .build()
+    }
+
+    // --- audio language track + captions ----------------------------------------------------------------------
+
+    /** Choices belong to one video: a new video starts with the original sound and the remembered caption. */
+    private var choiceUrl: String? = null
+    private var pendingDetail: VideoDetail? = null
+    private var audioChoice: String? = null
+    private var subKey: String? = null
+    private var subFile: File? = null
+
+    /** Captions offered for [d]: the video's own, plus one translated by the site into the device language. */
+    fun subtitleOptions(d: VideoDetail): List<SubtitleTrack> =
+        Tracks.sortedSubtitles(d.subtitles) + listOfNotNull(Tracks.translatedOption(d.subtitles))
+
+    private fun resolveChoices(d: VideoDetail) {
+        pendingDetail = d
+        if (choiceUrl == d.item.url) return
+        choiceUrl = d.item.url
+        audioChoice = null
+        subFile = null
+        subKey = Tracks.pickSubtitle(subtitleOptions(d), PlayerPrefs.captions(appContext))?.key
+    }
+
+    /** Pick another language track of the playing video (keeps the position). */
+    fun setAudioTrack(id: String) {
+        val n = _now.value ?: return
+        val p = exo ?: return
+        if (n.offline || n.audioTrackId == id) return
+        audioChoice = id
+        if (n.hls) {
+            applyTracks(p, videoOff = n.audioOnly)
+            _now.value = n.copy(audioTrackId = id)
+            return
+        }
+        reload(n.copy(audioTrackId = id))
+    }
+
+    /** Turn captions on ([key] from [subtitleOptions]) or off (null). Remembered for the next videos. */
+    fun setSubtitle(key: String?) {
+        val n = _now.value ?: return
+        PlayerPrefs.setCaptions(appContext, key)
+        subKey = key
+        subFile = null
+        if (key == null) { reload(n.copy(subtitleKey = null)); return }
+        val url = n.detail.item.url
+        scope.launch {
+            fetchSubtitle(n.detail)
+            val cur = _now.value ?: return@launch
+            if (cur.detail.item.url == url && subKey == key) reload(cur.copy(subtitleKey = key.takeIf { subFile != null }))
+        }
+    }
+
+    /** Rebuild the source at the current position (new audio file or caption). */
+    private fun reload(n: NowPlaying) {
+        val p = exo ?: return
+        val pos = p.currentPosition
+        val wasPlaying = p.playWhenReady
+        val source = if (n.offline) {
+            val uri = Downloads.done(n.detail.item.url)?.uri ?: return
+            withSubtitle(
+                ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appContext))
+                    .createMediaSource(mediaItem(n.detail).buildUpon().setUri(uri).build())
+            )
+        } else buildSource(n.detail, n.audioOnly, useHls = n.hls)?.first ?: return
+        _now.value = n
+        applyTracks(p, videoOff = n.audioOnly && (n.hls || n.offline))
+        p.setMediaSource(source, pos)
+        p.prepare()
+        p.playWhenReady = wasPlaying
+    }
+
+    /** Download the chosen caption to a small cache file; on failure captions stay off for this video. */
+    private suspend fun fetchSubtitle(d: VideoDetail) {
+        val key = subKey ?: return
+        val sub = subtitleOptions(d).firstOrNull { it.key == key }
+            ?: Tracks.pickSubtitle(subtitleOptions(d), key)
+        val file = sub?.let {
+            withTimeoutOrNull(8_000) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val body = if (!it.isUrl) it.content else http.newCall(
+                            okhttp3.Request.Builder().url(it.content).header("User-Agent", OkHttpDownloader.USER_AGENT).build()
+                        ).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
+                        if (body.isNullOrBlank() || !body.contains("<tt") || !body.contains("<p")) return@runCatching null // a "Sorry" HTML page on 429
+                        val dir = File(appContext.cacheDir, "captions").apply { mkdirs() }
+                        dir.listFiles()?.filter { f -> System.currentTimeMillis() - f.lastModified() > 86_400_000 }?.forEach { f -> f.delete() }
+                        File(dir, "${(d.item.url + it.key).hashCode().toUInt()}.ttml").apply { writeText(body) }
+                    }.getOrNull()
+                }
+            }
+        }
+        if (subKey != key) return
+        subFile = file
+        if (file == null) { subKey = null; notice("Captions not available") } // off for this video only
+        else subCache = sub
+    }
+    private var subCache: SubtitleTrack? = null
+
+    /** The caption file merged in as a text track (nothing when captions are off). */
+    private fun withSubtitle(source: MediaSource): MediaSource {
+        val file = subFile ?: return source
+        val sub = subCache ?: return source
+        val fmt = Format.Builder()
+            .setId("cc")
+            .setSampleMimeType(sub.mimeType)
+            .setLanguage(sub.languageTag)
+            .setLabel(Tracks.subtitleLabel(sub))
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        val parsers = DefaultSubtitleParserFactory()
+        if (!parsers.supportsFormat(fmt)) return source
+        val extractors = ExtractorsFactory { arrayOf(SubtitleExtractor(parsers.create(fmt), fmt)) }
+        val text = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appContext), extractors)
+            .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+        return MergingMediaSource(source, text)
     }
 
     /** Switch between video and audio-only at the current position. */
@@ -279,21 +445,24 @@ object PlayerHolder {
         val progressive = ProgressiveMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
         if (d.item.isLive || (d.video.isEmpty() && d.audio.isEmpty()) || (useHls && d.hlsUrl != null)) {
             val hls = d.hlsUrl ?: return null
-            return HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
-                .createMediaSource(item.buildUpon().setUri(hls).build()) to null
+            return withSubtitle(
+                HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
+                    .createMediaSource(item.buildUpon().setUri(hls).build())
+            ) to null
         }
-        val audio = d.audio.firstOrNull { it.mimeType == "audio/mp4" } ?: d.audio.firstOrNull()
+        val langAudio = Tracks.audioFor(d.audio, audioChoice.takeIf { choiceUrl == d.item.url })
+        val audio = langAudio.firstOrNull { it.mimeType == "audio/mp4" } ?: langAudio.firstOrNull()
         if (audioOnly) {
             val url = audio?.url ?: return null
-            return progressive.createMediaSource(item.buildUpon().setUri(url).build()) to null
+            return withSubtitle(progressive.createMediaSource(item.buildUpon().setUri(url).build())) to null
         }
         val cap = PlayerPrefs.qualityCap(appContext)
         val track = d.video.filter { it.height in 1..cap }.maxByOrNull { it.height }
             ?: d.video.minByOrNull { it.height } ?: return null
         val video = progressive.createMediaSource(item.buildUpon().setUri(track.url).build())
-        if (!track.videoOnly || audio == null) return video to track
+        if (!track.videoOnly || audio == null) return withSubtitle(video) to track
         val sound = progressive.createMediaSource(MediaItem.fromUri(Uri.parse(audio.url)))
-        return MergingMediaSource(true, video, sound) to track
+        return withSubtitle(MergingMediaSource(true, video, sound)) to track
     }
 
     private fun mediaItem(d: VideoDetail) = MediaItem.Builder()
@@ -353,6 +522,10 @@ object PlayerHolder {
     private val _skipNotice = MutableStateFlow<String?>(null)
     /** "Skipped sponsor" for a moment after an automatic skip (shown on the player). */
     val skipNotice: StateFlow<String?> = _skipNotice.asStateFlow()
+    fun notice(msg: String) {
+        _skipNotice.value = msg
+        scope.launch { delay(2_500); if (_skipNotice.value == msg) _skipNotice.value = null }
+    }
     private var segments: List<SkipSegment> = emptyList()
     private val skipped = HashSet<Int>()
     private var segmentJob: Job? = null
@@ -360,6 +533,7 @@ object PlayerHolder {
 
     private fun loadSegments(context: Context, detail: VideoDetail) {
         segments = emptyList(); skipped.clear(); segmentJob?.cancel(); skipJob?.cancel()
+        _skipNotice.value = null // a notice from the previous video never stays on the new one
         if (detail.item.isLive || !PlayerPrefs.sponsorBlock(context.applicationContext)) return
         val url = detail.item.url
         segmentJob = scope.launch {
@@ -383,8 +557,7 @@ object PlayerHolder {
                     if (i < 0 || !skipped.add(i)) continue
                     val seg = segments[i]
                     p.seekTo(minOf(seg.endMs, p.duration.takeIf { it > 0 } ?: seg.endMs))
-                    _skipNotice.value = "Skipped ${SponsorBlock.label(seg.category)}"
-                    launch { delay(2_500); _skipNotice.value = null }
+                    notice("Skipped ${SponsorBlock.label(seg.category)}")
                 }
             }
         }

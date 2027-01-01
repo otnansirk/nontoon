@@ -23,7 +23,8 @@ import java.io.File
 enum class DlState { QUEUED, WAITING_WIFI, RUNNING, SAVING, PAUSED, FAILED, DONE, BACKUP }
 
 /** What the user picked in the download dialog. [height] 0 = audio only. */
-data class DlRequest(val audioOnly: Boolean, val height: Int, val audioKbps: Int)
+/** [audioTrackId]: language track for videos with original + dubbed sound; null = the original. */
+data class DlRequest(val audioOnly: Boolean, val height: Int, val audioKbps: Int, val audioTrackId: String? = null)
 
 data class Download(
     val id: String,
@@ -100,6 +101,7 @@ object Downloads {
         _list.value.forEach { d ->
             put(JSONObject().put("id", d.id).put("item", d.item.portable().toJson())
                 .put("audioOnly", d.request.audioOnly).put("height", d.request.height).put("audioKbps", d.request.audioKbps)
+                .put("audioTrack", d.request.audioTrackId)
                 .put("label", d.label).put("size", d.totalBytes).put("fileName", fileNameOf(d)))
         }
     }
@@ -113,7 +115,7 @@ object Downloads {
             val id = o.optString("id").ifEmpty { return@mapNotNull null }
             if (!have.add(id)) return@mapNotNull null
             Download(
-                id, item, DlRequest(o.optBoolean("audioOnly"), o.optInt("height"), o.optInt("audioKbps")), o.optString("label"),
+                id, item, DlRequest(o.optBoolean("audioOnly"), o.optInt("height"), o.optInt("audioKbps"), o.optString("audioTrack").takeIf { it.isNotEmpty() && it != "null" }), o.optString("label"),
                 state = DlState.BACKUP, totalBytes = o.optLong("size", -1),
             )
         }
@@ -347,6 +349,7 @@ object Downloads {
     private fun Download.toJson() = JSONObject()
         .put("id", id).put("item", item.toJson())
         .put("audioOnly", request.audioOnly).put("height", request.height).put("audioKbps", request.audioKbps)
+        .put("audioTrack", request.audioTrackId)
         .put("label", label).put("state", state.name).put("done", doneBytes).put("total", totalBytes)
         .put("file", file).put("segments", segments).put("error", error).put("createdAt", createdAt)
 
@@ -355,7 +358,7 @@ object Downloads {
         fun str(k: String) = optString(k).takeIf { it.isNotEmpty() && it != "null" }
         return Download(
             id = optString("id"), item = item,
-            request = DlRequest(optBoolean("audioOnly"), optInt("height"), optInt("audioKbps")),
+            request = DlRequest(optBoolean("audioOnly"), optInt("height"), optInt("audioKbps"), str("audioTrack")),
             label = optString("label"),
             state = runCatching { DlState.valueOf(optString("state")) }.getOrDefault(DlState.FAILED),
             doneBytes = optLong("done"), totalBytes = optLong("total", -1),

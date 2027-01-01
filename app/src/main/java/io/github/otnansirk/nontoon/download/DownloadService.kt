@@ -23,6 +23,7 @@ import io.github.otnansirk.nontoon.data.OkHttpDownloader
 import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoRepository
 import io.github.otnansirk.nontoon.data.VideoTrack
+import io.github.otnansirk.nontoon.data.Tracks
 import io.github.otnansirk.nontoon.player.PlayerPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -191,9 +192,9 @@ class DownloadService : Service() {
         }
     }
 
-    /** H.264 video in MP4 at the chosen height (or the nearest below) + MP4/AAC audio nearest the chosen bitrate. */
+    /** H.264 video in MP4 at the chosen height (or the nearest below) + MP4/AAC audio of the chosen language track nearest the chosen bitrate. */
     private fun pick(videos: List<VideoTrack>, audios: List<AudioTrack>, r: DlRequest): Pair<VideoTrack?, AudioTrack> {
-        val audio = audios.filter { it.mimeType == "audio/mp4" }.minByOrNull { kotlin.math.abs(it.bitrateKbps - r.audioKbps) }
+        val audio = Tracks.audioFor(audios, r.audioTrackId).filter { it.mimeType == "audio/mp4" }.minByOrNull { kotlin.math.abs(it.bitrateKbps - r.audioKbps) }
             ?: throw IOException("No compatible audio format")
         if (r.audioOnly) return null to audio
         val mp4 = videos.filter { it.videoOnly && it.mimeType == "video/mp4" && it.h264 }

@@ -109,6 +109,7 @@ private fun NontoonRoot(app: NontoonApp) {
     val context = LocalContext.current
     val now by PlayerHolder.now.collectAsState()
     var fullscreen by remember { mutableStateOf(false) }
+    var expandNext by remember { mutableStateOf(false) } // the next video page grows out of the mini player
     if (now == null || now?.audioOnly == true) fullscreen = false
 
     // A backup file opened from another app: go to Settings (Personalize asks before importing)
@@ -123,19 +124,56 @@ private fun NontoonRoot(app: NontoonApp) {
             if (nav.current is Screen.Video) nav.open(Screen.Video(item))
         }
     }
+    val playDetail: (io.github.otnansirk.nontoon.data.VideoDetail, Boolean) -> Unit = { detail, audioOnly ->
+        val saved = app.history.positionOf(detail.item.url)
+        val durMs = detail.item.durationSec * 1000
+        val start = if (saved > 10_000 && (durMs <= 0 || saved < durMs - 30_000)) saved else 0L
+        PlayerHolder.play(context, detail, audioOnly, start)
+        scope.launch { app.history.addWatched(detail.item) }
+    }
+
+    // Phone: turning it sideways on the playing video's page goes fullscreen, turning it back leaves it (like the
+    // site's app). Head units (smallest width >= 600 dp) keep the button only.
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val phone = config.smallestScreenWidthDp < 600
+    val landscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val canFullscreen = now?.let { n -> !n.audioOnly && (nav.current as? Screen.Video)?.item?.url == n.detail.item.url } == true
+    LaunchedEffect(landscape, canFullscreen) {
+        if (!phone) return@LaunchedEffect
+        if (landscape && canFullscreen) fullscreen = true
+        else if (!landscape && fullscreen) {
+            val size = PlayerHolder.player(context).videoSize
+            if (!(size.width > 0 && size.height > size.width)) fullscreen = false
+        }
+    }
+
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = !fullscreen && nav.canGoBack) { nav.back() }
-    SystemBars(hidden = fullscreen)
+    SystemBars(hidden = fullscreen, phone = phone)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Obsidian.Background)) {
         val playing = now
         if (fullscreen && playing != null) {
-            PlayerBox(playing, fullscreen = true, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize().background(Color.Black))
+            io.github.otnansirk.nontoon.ui.components.FullscreenPlayer(
+                playing, onFullscreen = { fullscreen = it },
+                onOpen = { item ->
+                    // Stay fullscreen: load the picked video and play it; its page is under the player
+                    nav.open(Screen.Video(item))
+                    scope.launch {
+                        runCatching { io.github.otnansirk.nontoon.data.VideoRepository.detail(item.url) }
+                            .onSuccess { d -> playDetail(d, false) }
+                            .onFailure { PlayerHolder.notice("Couldn't open the video") }
+                    }
+                },
+            )
             return@BoxWithConstraints
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(Modifier.weight(1f)) {
-                when (val s = nav.current) {
+            // The video page draws over the screen it was opened from, which stays composed (same stack slot, so
+            // its state and results survive): dragging the player down shows it through, and going back needs no
+            // reload.
+            val screen: @Composable (Screen) -> Unit = { s ->
+                when (s) {
                     Screen.Home -> HomeScreen(
                         history = app.history,
                         feed = app.feed,
@@ -172,44 +210,68 @@ private fun NontoonRoot(app: NontoonApp) {
                     is Screen.Video -> VideoScreen(
                         item = s.item,
                         onBack = nav::back,
-                        onSearch = { nav.open(Screen.Search()) },
                         onOpen = { nav.open(Screen.Video(it)) },
-                        onPlay = { detail, audioOnly ->
-                            val saved = app.history.positionOf(detail.item.url)
-                            val durMs = detail.item.durationSec * 1000
-                            val start = if (saved > 10_000 && (durMs <= 0 || saved < durMs - 30_000)) saved else 0L
-                            PlayerHolder.play(context, detail, audioOnly, start)
-                            scope.launch { app.history.addWatched(detail.item) }
-                        },
+                        onPlay = playDetail,
                         now = now,
                         onFullscreen = { fullscreen = it },
+                        expandFromMini = expandNext,
+                        onExpanded = { expandNext = false },
                     )
                 }
             }
+            Box(Modifier.weight(1f)) {
+                val top = nav.stack.lastIndex
+                val layers = if (nav.current is Screen.Video && top > 0) listOf(top - 1, top) else listOf(top)
+                layers.forEach { i -> androidx.compose.runtime.key(i) { nav.stack.getOrNull(i)?.let { screen(it) } } }
+            }
             val onItsPage = (nav.current as? Screen.Video)?.item?.url == playing?.detail?.item?.url
             if (playing != null && !onItsPage) {
-                MiniPlayer(playing, onOpen = { nav.open(Screen.Video(playing.detail.item)) })
+                MiniPlayer(playing, onOpen = { expandNext = true; nav.open(Screen.Video(playing.detail.item)) })
             }
         }
     }
 }
 
 @Composable
-private fun SystemBars(hidden: Boolean) {
+private fun SystemBars(hidden: Boolean, phone: Boolean) {
     val activity = LocalContext.current as? ComponentActivity ?: return
     DisposableEffect(hidden) {
         val c = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        // With auto-rotate on, a locked orientation is released once the phone is actually held that way, so turning
+        // it again leaves / enters fullscreen. With auto-rotate off the lock stays until fullscreen ends.
+        val autoRotate = android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+        var release: android.view.OrientationEventListener? = null
+        fun releaseWhen(held: (Int) -> Boolean) {
+            if (!phone || !autoRotate) return
+            release = object : android.view.OrientationEventListener(activity) {
+                override fun onOrientationChanged(deg: Int) {
+                    if (deg == ORIENTATION_UNKNOWN || !held(deg)) return
+                    activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    disable()
+                }
+            }.also { if (it.canDetectOrientation()) it.enable() }
+        }
         if (hidden) {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())
             // Fullscreen on a phone turns to landscape (either way round), except for portrait videos
-            val size = io.github.otnansirk.nontoon.player.PlayerHolder.player(activity).videoSize
+            val size = PlayerHolder.player(activity).videoSize
             val portraitVideo = size.width > 0 && size.height > size.width
-            if (!portraitVideo) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (!portraitVideo) {
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                releaseWhen { it in 60..120 || it in 240..300 }
+            }
         } else {
             c.show(WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val landscapeNow = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            if (phone && landscapeNow && autoRotate) {
+                // Left fullscreen while holding the phone sideways: stay upright until it is held upright
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                releaseWhen { it <= 25 || it >= 335 }
+            } else {
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
-        onDispose { }
+        onDispose { release?.disable() }
     }
 }

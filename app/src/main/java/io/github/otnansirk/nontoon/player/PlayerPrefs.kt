@@ -27,4 +27,11 @@ object PlayerPrefs {
 
     fun setAudioFirst(context: Context, on: Boolean) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("audio_first", on).apply()
+
+    /** Last caption choice ("en|cc"); null = captions off. Used for the next videos when they have it. */
+    fun captions(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("captions", null)
+
+    fun setCaptions(context: Context, key: String?) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("captions", key).apply()
 }

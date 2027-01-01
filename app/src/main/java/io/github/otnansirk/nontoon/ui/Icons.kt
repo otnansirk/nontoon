@@ -29,7 +29,11 @@ object Icons {
     }
     val Back = icon("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
     val Close = icon("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
-    val Play = icon("play", fill = true) { moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close() }
+    /** Rounded triangle. */
+    val Play = icon("play", fill = true) {
+        moveTo(9.2f, 5.1f); lineTo(18.9f, 11.0f); quadTo(20.4f, 12f, 18.9f, 13.0f); lineTo(9.2f, 18.9f)
+        quadTo(7.5f, 19.9f, 7.5f, 17.9f); verticalLineTo(6.1f); quadTo(7.5f, 4.1f, 9.2f, 5.1f); close()
+    }
     val Headphones = icon("headphones") {
         moveTo(4f, 15f); verticalLineTo(12f); arcToRelative(8f, 8f, 0f, false, true, 16f, 0f); verticalLineTo(15f)
         moveTo(4f, 15f); horizontalLineTo(7f); verticalLineTo(20f); horizontalLineTo(5f)
@@ -45,9 +49,12 @@ object Icons {
         moveTo(20f, 12f); arcToRelative(8f, 8f, 0f, true, true, -2.4f, -5.7f); moveTo(20f, 4f); verticalLineTo(8f); horizontalLineTo(16f)
     }
     val ArrowUpLeft = icon("fill-query") { moveTo(17f, 17f); lineTo(7f, 7f); moveTo(7f, 14f); verticalLineTo(7f); horizontalLineTo(14f) }
+    /** Two rounded bars. */
     val Pause = icon("pause", fill = true) {
-        moveTo(7f, 5f); horizontalLineTo(10f); verticalLineTo(19f); horizontalLineTo(7f); close()
-        moveTo(14f, 5f); horizontalLineTo(17f); verticalLineTo(19f); horizontalLineTo(14f); close()
+        moveTo(8f, 5f); quadTo(10f, 5f, 10f, 7f); verticalLineTo(17f); quadTo(10f, 19f, 8f, 19f); quadTo(6f, 19f, 6f, 17f)
+        verticalLineTo(7f); quadTo(6f, 5f, 8f, 5f); close()
+        moveTo(16f, 5f); quadTo(18f, 5f, 18f, 7f); verticalLineTo(17f); quadTo(18f, 19f, 16f, 19f); quadTo(14f, 19f, 14f, 17f)
+        verticalLineTo(7f); quadTo(14f, 5f, 16f, 5f); close()
     }
     val Replay10 = icon("back10") {
         moveTo(4f, 12f); arcToRelative(8f, 8f, 0f, true, false, 2.4f, -5.7f); moveTo(4f, 4f); verticalLineTo(8f); horizontalLineTo(8f)
@@ -128,8 +135,18 @@ object Icons {
     }
     val SkipNext = icon("skip-next") { moveTo(6f, 6f); lineTo(14f, 12f); lineTo(6f, 18f); close(); moveTo(18f, 6f); verticalLineTo(18f) }
     val SkipPrevious = icon("skip-previous") { moveTo(18f, 6f); lineTo(10f, 12f); lineTo(18f, 18f); close(); moveTo(6f, 6f); verticalLineTo(18f) }
+    /** Captions: a screen with two "C" marks. */
+    val Captions = icon("captions") {
+        moveTo(5f, 5f); horizontalLineTo(19f); arcToRelative(2f, 2f, 0f, false, true, 2f, 2f); verticalLineTo(17f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, 2f); horizontalLineTo(5f); arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+        verticalLineTo(7f); arcToRelative(2f, 2f, 0f, false, true, 2f, -2f); close()
+        moveTo(10.5f, 10.2f); arcToRelative(2.2f, 2.2f, 0f, true, false, 0f, 3.6f)
+        moveTo(17f, 10.2f); arcToRelative(2.2f, 2.2f, 0f, true, false, 0f, 3.6f)
+    }
     val Plus = icon("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("chevron-right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
+    val ChevronUp = icon("chevron-up") { moveTo(5f, 15f); lineTo(12f, 8f); lineTo(19f, 15f) }
+    val ChevronDown = icon("chevron-down") { moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f) }
     val Mic = icon("mic") {
         moveTo(12f, 3f); arcToRelative(3f, 3f, 0f, false, false, -3f, 3f); verticalLineTo(12f)
         arcToRelative(3f, 3f, 0f, false, false, 6f, 0f); verticalLineTo(6f); arcToRelative(3f, 3f, 0f, false, false, -3f, -3f); close()

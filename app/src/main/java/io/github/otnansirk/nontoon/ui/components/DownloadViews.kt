@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import io.github.otnansirk.nontoon.data.VideoDetail
+import io.github.otnansirk.nontoon.data.Tracks
+import io.github.otnansirk.nontoon.player.PlayerHolder
 import io.github.otnansirk.nontoon.download.DlRequest
 import io.github.otnansirk.nontoon.download.DlState
 import io.github.otnansirk.nontoon.download.Download
@@ -123,12 +125,17 @@ private fun IconTextAction(icon: androidx.compose.ui.graphics.vector.ImageVector
 fun DownloadDialog(detail: VideoDetail, onDismiss: () -> Unit, onStart: (DlRequest, String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("downloads", Context.MODE_PRIVATE) }
+    // The language track playing now (original + dubbed videos); null = the original
+    val trackId = remember(detail) {
+        PlayerHolder.now.value?.takeIf { it.detail.item.url == detail.item.url }?.audioTrackId
+            ?: Tracks.defaultAudioId(detail.audio)
+    }
     val videos = remember(detail) {
         detail.video.filter { it.videoOnly && it.mimeType == "video/mp4" && it.h264 && it.height in 1..1080 }
             .distinctBy { it.height }.sortedBy { it.height }
     }
     val audios = remember(detail) {
-        detail.audio.filter { it.mimeType == "audio/mp4" }.distinctBy { it.bitrateKbps / 16 }.sortedBy { it.bitrateKbps }
+        Tracks.audioFor(detail.audio, trackId).filter { it.mimeType == "audio/mp4" }.distinctBy { it.bitrateKbps / 16 }.sortedBy { it.bitrateKbps }
     }
     var audioOnly by remember { mutableStateOf(prefs.getBoolean("last_audio_only", false) || videos.isEmpty()) }
     var height by remember {
@@ -176,7 +183,7 @@ fun DownloadDialog(detail: VideoDetail, onDismiss: () -> Unit, onStart: (DlReque
                 ObsidianTextAction("Cancel", onDismiss)
                 ObsidianTextAction("Download", {
                     if (audio == null) return@ObsidianTextAction
-                    val req = DlRequest(audioOnly, if (audioOnly) 0 else height, audio.bitrateKbps)
+                    val req = DlRequest(audioOnly, if (audioOnly) 0 else height, audio.bitrateKbps, trackId)
                     onStart(req, if (audioOnly) "Audio · ${audio.bitrateKbps} kbps" else "${height}p")
                 })
             }
