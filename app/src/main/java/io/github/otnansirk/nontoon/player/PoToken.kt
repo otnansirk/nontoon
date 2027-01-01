@@ -119,12 +119,70 @@ object PoToken {
             mark("Create minter")
             val token = session.mint(if (boot.binding == "session") boot.visitorData else videoId)
             mark("Mint token")
+            Health.clear(app) // a manual test that passes lifts a pause
             Report(true, stages, null, token.size, boot.binding, ramBefore, appMb(), freeBefore, lowest)
         } catch (e: Throwable) {
             mark("Failed")
             Report(false, stages, (e.message ?: e.javaClass.simpleName).take(400), 0, null, ramBefore, appMb(), freeBefore, lowest)
         } finally {
             session?.close()
+        }
+    }
+
+    /**
+     * Remembers, per device, that making a token keeps failing (a WebView that can't run the check, a blocked
+     * attestation...), so "Auto" stops trying the newer method for [PAUSE_MS] instead of paying the wait on every
+     * video. Cleared by a later success, by a WebView update and by a passing Diagnostics test. Lack of internet
+     * doesn't count. Stored in the app's own preferences only.
+     */
+    object Health {
+        private const val PREFS = "po_token"
+        private const val FAILURES_TO_PAUSE = 2
+        const val PAUSE_MS = 24L * 60 * 60 * 1000
+
+        class Status(val pausedUntil: Long, val reason: String)
+
+        private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        private fun webViewVersion(): String =
+            runCatching { WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" } }.getOrNull() ?: ""
+
+        /** Non-null while the newer method is paused on this device. */
+        fun status(c: Context): Status? {
+            val p = prefs(c)
+            val until = p.getLong("paused_until", 0)
+            if (until <= System.currentTimeMillis()) return null
+            if (p.getString("webview", "") != webViewVersion()) { clear(c); return null } // updated: try again
+            return Status(until, p.getString("reason", "").orEmpty())
+        }
+
+        fun paused(c: Context): Boolean = status(c) != null
+
+        fun onSuccess(c: Context) {
+            if (prefs(c).getInt("failures", 0) != 0 || prefs(c).contains("paused_until")) clear(c)
+        }
+
+        fun onFailure(c: Context, e: Throwable) {
+            if (isNetwork(e)) return
+            val p = prefs(c)
+            val n = p.getInt("failures", 0) + 1
+            val edit = p.edit().putInt("failures", n)
+                .putString("reason", (e.message ?: e.javaClass.simpleName).take(200))
+                .putString("webview", webViewVersion())
+            if (n >= FAILURES_TO_PAUSE) edit.putLong("paused_until", System.currentTimeMillis() + PAUSE_MS)
+            edit.apply()
+        }
+
+        fun clear(c: Context) = prefs(c).edit().clear().apply()
+
+        private fun isNetwork(e: Throwable): Boolean {
+            var t: Throwable? = e
+            while (t != null) {
+                if (t is java.net.UnknownHostException || t is java.net.ConnectException ||
+                    t is java.net.NoRouteToHostException || t is javax.net.ssl.SSLException) return true
+                t = t.cause
+            }
+            return false
         }
     }
 
@@ -148,6 +206,9 @@ object PoToken {
         }
         private val main = android.os.Handler(android.os.Looper.getMainLooper())
         private val idleClose = Runnable { synchronized(lock) { state?.session?.close(); state = null } }
+
+        /** The newer method is usable on this device right now (a WebView, and tokens haven't kept failing). */
+        fun available(): Boolean = hasWebView() && (!::app.isInitialized || !Health.paused(app))
 
         fun init(context: Context) {
             app = context.applicationContext
@@ -190,7 +251,7 @@ object PoToken {
             main.removeCallbacks(idleClose); main.postDelayed(idleClose, IDLE_CLOSE_MS)
             state?.takeIf { System.currentTimeMillis() < it.expiresAt - 60_000 }?.let { return it }
             state?.session?.close(); state = null
-            kotlinx.coroutines.runBlocking {
+            runCatching { kotlinx.coroutines.runBlocking {
                 val ua = userAgent(app)
                 val boot = fetchBootstrap(ua)
                 val interpreter = boot.interpreterJs ?: get(boot.interpreterUrl!!, ua)
@@ -202,13 +263,14 @@ object PoToken {
                     val sessionToken = if (boot.binding == "session") session.mint(boot.visitorData) else null
                     State(boot, session, ++generations, System.currentTimeMillis() + ttl * 1000, sessionToken)
                 } catch (e: Throwable) { session.close(); throw e }
-            }.also { state = it }
+            } }.onSuccess { Health.onSuccess(app) }.onFailure { Health.onFailure(app, it) }.getOrThrow().also { state = it }
         }
     }
 
     fun reportText(context: Context, r: Report?): String = buildString {
         appendLine("Nontoon ${io.github.otnansirk.nontoon.BuildConfig.VERSION_NAME} diagnostics")
         deviceInfo(context).forEach { (k, v) -> appendLine("$k: $v") }
+        appendLine("Newer method: " + (Health.status(context)?.let { "paused (${it.reason})" } ?: "available"))
         if (r == null) return@buildString
         appendLine("Playback token: ${if (r.ok) "OK (${r.tokenBytes} bytes, ${r.binding} binding)" else "FAILED"}")
         r.error?.let { appendLine("Error: $it") }

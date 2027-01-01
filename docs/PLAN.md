@@ -280,10 +280,14 @@ Diagnostics page with "Copy report" for bug reports instead). Extra hosts approv
    Phone (Infinix, Android 14): plays too; the first mweb request once got "Sign in to confirm you're not a bot"
    with a fresh token, so a blocked SABR fetch now retries once with a new minter, and a forced "New" that
    still fails falls back to the classic client.
-3. ◐ Fallback: `VideoRepository.fetchDetail` asks the light client first and SABR ("mweb") only when it returns
-   nothing playable or is blocked; Settings → Playback → "Playback method: Auto / Classic / New" (Classic never,
-   New always). Devices without a WebView never try SABR. Not done: remembering a device whose token route failed,
-   and seeing the Auto fallback happen for real (the light client works today).
+3. ☑ Fallback (2027-01-01): `VideoRepository.fetchDetail` asks the light client first and SABR ("mweb") only
+   when it returns nothing playable or is blocked; Settings → Playback → "Playback method: Auto / Classic / New"
+   (Classic never, New always; a failing New falls back to classic). Devices without a WebView never try SABR.
+   `PoToken.Health` remembers a device whose tokens keep failing (2 failures in a row, lack of internet not
+   counted): Auto skips SABR for 24 h, or until the WebView is updated, a token succeeds, or the Diagnostics test
+   passes. Shown in Settings (Playback method hint), on the Diagnostics page ("Newer method: Paused until …" +
+   reason) and in the copied report. Checked on the emulator with a seeded pause. Still not seen for real: Auto
+   switching to SABR because the light client broke (it works today).
 4. ☑ SABR downloads (2027-01-01): `player/sabr/SabrDownloader.java` (Nontoon's own, on the ported
    `SabrMediaBridge`) writes a track as its initialization segment + every media segment in order, i.e. the
    same fragmented MP4 a plain download gives, so `download/Fmp4` joins it as before. Resumable per segment

@@ -124,7 +124,9 @@ object VideoRepository {
      */
     private fun fetchDetail(url: String): VideoDetail {
         val method = Extractor.playbackMethod
-        val canSabr = io.github.otnansirk.nontoon.player.PoToken.hasWebView()
+        // "New" (forced) still tries on a paused device: the user asked for it
+        val canSabr = if (method == "sabr") io.github.otnansirk.nontoon.player.PoToken.hasWebView()
+            else io.github.otnansirk.nontoon.player.PoToken.Provider.available()
         fun sabrOnce() = Extractor.withClient(sabr = true) { StreamInfo.getInfo(yt, url) }.toDetail()
         // The site sometimes still asks for a bot check on the first token: once more with a fresh one
         fun sabr() = runCatching { sabrOnce() }.getOrElse { e ->

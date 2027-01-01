@@ -163,9 +163,13 @@ fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.dat
                                 }
                             }
                         }
-                        val sub = if (io.github.otnansirk.nontoon.player.PoToken.hasWebView())
-                            "Auto uses the newer streaming method only when a video needs it. It runs the site's browser check in a hidden page"
-                        else "This device has no working Android System WebView, so only Classic is possible"
+                        val sub = when {
+                            !io.github.otnansirk.nontoon.player.PoToken.hasWebView() ->
+                                "This device has no working Android System WebView, so only Classic is possible"
+                            io.github.otnansirk.nontoon.player.PoToken.Health.paused(context) ->
+                                "The newer method kept failing on this device, so Auto skips it for a day. New still tries it"
+                            else -> "Auto uses the newer streaming method only when a video needs it. It runs the site's browser check in a hidden page"
+                        }
                         if (maxWidth >= 480.dp) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Label("Playback method", sub, Modifier.weight(1f))
@@ -492,6 +496,22 @@ private fun DiagnosticsPage(onBack: () -> Unit) {
                 Section("PLAYBACK TOKEN")
                 ObsidianCard(Modifier.fillMaxWidth()) {
                     Column {
+                        val health = remember(report) { io.github.otnansirk.nontoon.player.PoToken.Health.status(context) }
+                        InfoRow(
+                            "Newer method",
+                            health?.let {
+                                "Paused until " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                                    .format(java.util.Date(it.pausedUntil))
+                            } ?: if (io.github.otnansirk.nontoon.player.PoToken.hasWebView()) "Available" else "Not possible (no WebView)"
+                        )
+                        health?.let {
+                            Text(
+                                "Tokens kept failing" + (it.reason.takeIf { r -> r.isNotEmpty() }?.let { r -> ": $r" } ?: "") +
+                                    ". Auto skips the newer method until then; a passing test below resumes it.",
+                                fontSize = 12.sp, color = Obsidian.TextMuted, modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                        ObsidianHairline()
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             Label(
                                 "Test playback token",
