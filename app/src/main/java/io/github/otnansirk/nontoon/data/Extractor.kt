@@ -28,12 +28,21 @@ object Extractor {
         "GB" to "United Kingdom", "US" to "United States",
     )
 
+    /**
+     * The extractor's default player client ("mweb") now returns only SABR streams, a session protocol that needs
+     * a PO token and its own data source; we play plain files and HLS. "visionos" still returns both without a
+     * token (checked 2027-01-01; "tv_samsung" hits the bot check). Re-check with the live smoke test after each
+     * extractor bump.
+     */
+    private const val PLAYER_CLIENT = "visionos"
+
     @Synchronized
     fun init(context: Context, region: String = savedRegion(context), locale: Locale = Locale.getDefault()) {
         if (done) return
         language = locale.language.ifEmpty { "id" }
         country = region.ifEmpty { deviceCountry(context) }
         NewPipe.init(OkHttpDownloader(), Localization(language, country), ContentCountry(country))
+        NewPipe.setYoutubePlayerClient(PLAYER_CLIENT)
         done = true
     }
 
@@ -44,6 +53,7 @@ object Extractor {
         language = locale.language.ifEmpty { "id" }
         country = locale.country.ifEmpty { "ID" }
         NewPipe.init(OkHttpDownloader(), Localization(language, country), ContentCountry(country))
+        NewPipe.setYoutubePlayerClient(PLAYER_CLIENT)
         done = true
     }
 
