@@ -138,7 +138,10 @@ object VideoRepository {
             // "New" forced but it failed: a video through the classic way beats an error
             return runCatching { sabr() }.getOrElse { e ->
                 android.util.Log.w("Nontoon", "SABR failed, using classic: ${e.message}")
-                runCatching { Extractor.withClient(sabr = false) { StreamInfo.getInfo(yt, url) }.toDetail() }.getOrElse { throw e }
+                runCatching { Extractor.withClient(sabr = false) { StreamInfo.getInfo(yt, url) }.toDetail() }.getOrElse { ce ->
+                    // Both failed: report the clearer reason (a bot check beats the timeout of a retry)
+                    throw if (map(ce) is NontoonError.Blocked || map(e) !is NontoonError.Blocked) ce else e
+                }
             }
         }
         val classic = runCatching { Extractor.withClient(sabr = false) { StreamInfo.getInfo(yt, url) }.toDetail() }

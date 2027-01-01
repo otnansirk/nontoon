@@ -248,7 +248,7 @@ Local subscriptions, autoplay next, chapters, captions.
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).
 - minSdk 26 is assumed (same as RioSense HUs).
 
-### SABR + playback tokens (0.4.0) ◐ (step 1 done 2027-01-01)
+### SABR + playback tokens (0.4.0) ☑ (2027-01-01)
 Why: the site's newer streaming protocol (SABR) is where it is heading; the extractor's default client ("mweb")
 already returns only SABR. We play plain files + HLS through the "visionos" client today (see 0.3.2). Plan (owner,
 2027-01-01): keep the light route first and add SABR as an **automatic fallback** when it returns nothing or hits
@@ -295,4 +295,11 @@ Diagnostics page with "Copy report" for bug reports instead). Extra hosts approv
    content length. Checked on the Android 11 emulator with "New" forced: 480p 2:15 video (H.264 + AAC,
    5.9 MB, ffmpeg decodes it fully), audio-only 13:51 (13 MB), pause → resume on an 18:29 video (complete file),
    and a downloaded SABR video plays from the file without opening a SABR session.
-5. ☐ Token cache (reuse the minter while its integrity token is valid; cache the challenge script).
+   Phone (Infinix, Android 14): 1080p SABR download finished (19.8 MB) and plays from the file at 1920x1080 to the
+   end. After a day of tests the phone's IP got bot checks on both clients for a while: the first download attempt
+   failed, "Resume" then worked. When both clients fail, the clearer reason (bot check) is now reported instead of
+   the retry's timeout.
+5. ☑ Token cache: `PoToken.Provider` reuses one minter while its integrity token is valid (step 2); the challenge
+   interpreter script (~64 KB) is kept in `cache/po-token-script/` under a hash of its URL (the URL changes with
+   the script, so one file, replaced when the site moves on). Diagnostics names the stage "Challenge script
+   (cached)" when it is used. The minter itself lives in the WebView and cannot be saved across app starts.

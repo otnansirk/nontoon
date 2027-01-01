@@ -103,8 +103,9 @@ object PoToken {
             val ua = userAgent(app)
             val boot = withContext(Dispatchers.IO) { fetchBootstrap(ua) }
             mark("Read site page")
-            val interpreter = boot.interpreterJs ?: withContext(Dispatchers.IO) { get(boot.interpreterUrl!!, ua) }
-            if (boot.interpreterJs == null) mark("Download challenge script")
+            val cached = boot.interpreterJs == null && withContext(Dispatchers.IO) { cachedScript(app, boot.interpreterUrl!!) } != null
+            val interpreter = boot.interpreterJs ?: withContext(Dispatchers.IO) { interpreterScript(app, boot.interpreterUrl!!, ua) }
+            if (boot.interpreterJs == null) mark(if (cached) "Challenge script (cached)" else "Download challenge script")
             session = try { Session.open(app, ua) } catch (e: Throwable) {
                 // The provider can still fail to load although a package is listed
                 if ("WebView" in (e.message ?: "") && "provider" in (e.message ?: "")) throw IllegalStateException(NO_WEBVIEW)
@@ -254,7 +255,7 @@ object PoToken {
             runCatching { kotlinx.coroutines.runBlocking {
                 val ua = userAgent(app)
                 val boot = fetchBootstrap(ua)
-                val interpreter = boot.interpreterJs ?: get(boot.interpreterUrl!!, ua)
+                val interpreter = boot.interpreterJs ?: interpreterScript(app, boot.interpreterUrl!!, ua)
                 val session = Session.open(app, ua)
                 try {
                     val answer = session.runChallenge(boot, interpreter)
@@ -283,6 +284,30 @@ object PoToken {
     // ---- network (the site and its attestation service only) ----
 
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+
+    /**
+     * The challenge interpreter script (~100 KB). Its URL changes with its content, so a copy saved under that URL
+     * stays valid: one file kept in the app's cache, replaced when the site moves to a new script.
+     */
+    private fun interpreterScript(context: Context, url: String, ua: String): String {
+        cachedScript(context, url)?.let { return it }
+        val js = get(url, ua)
+        runCatching {
+            val dir = scriptDir(context)
+            dir.listFiles()?.forEach { it.delete() }
+            java.io.File(dir, scriptName(url)).writeText(js)
+        }
+        return js
+    }
+
+    private fun cachedScript(context: Context, url: String): String? =
+        runCatching { java.io.File(scriptDir(context), scriptName(url)).takeIf { it.length() > 0 }?.readText() }.getOrNull()
+
+    private fun scriptDir(context: Context) = java.io.File(context.cacheDir, "po-token-script").apply { mkdirs() }
+
+    private fun scriptName(url: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32) + ".js"
 
     private fun get(url: String, ua: String, cookie: String? = null): String {
         val req = Request.Builder().url(url).header("User-Agent", ua).header("Accept-Language", "en-US")
