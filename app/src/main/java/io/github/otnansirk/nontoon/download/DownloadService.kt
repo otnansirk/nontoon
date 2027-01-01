@@ -20,8 +20,10 @@ import androidx.core.app.ServiceCompat
 import io.github.otnansirk.nontoon.MainActivity
 import io.github.otnansirk.nontoon.data.AudioTrack
 import io.github.otnansirk.nontoon.data.OkHttpDownloader
+import io.github.otnansirk.nontoon.player.MediaCache
 import io.github.otnansirk.nontoon.data.SponsorBlock
 import io.github.otnansirk.nontoon.data.VideoRepository
+import io.github.otnansirk.nontoon.data.VideoDetail
 import io.github.otnansirk.nontoon.data.VideoTrack
 import io.github.otnansirk.nontoon.data.Tracks
 import io.github.otnansirk.nontoon.player.PlayerPrefs
@@ -108,11 +110,16 @@ class DownloadService : Service() {
     private suspend fun process(id: String) {
         Downloads.get(id) ?: return
         try {
-            waitForNetwork(id)
+            // Already whole in the video cache: copied from it, no connection needed
+            val cached = Downloads.get(id)?.let { MediaCache.offlineDetail(this, it.item.url) }
+                ?.takeIf { c -> runCatching { pickCached(c, Downloads.get(id)!!.request) }.getOrNull() != null }
+            if (cached == null) waitForNetwork(id)
             Downloads.update(id) { it.copy(state = DlState.RUNNING, error = null) }
             val d = Downloads.get(id) ?: return
-            val detail = VideoRepository.detail(d.item.url, fresh = true)
-            val (video, audio) = pick(detail.video, detail.audio, d.request)
+            val detail = if (cached == null) VideoRepository.detail(d.item.url, fresh = true)
+                else runCatching { VideoRepository.detail(d.item.url, fresh = true) }.getOrDefault(cached)
+            val (video, audio) = pickCached(cached, d.request) ?: pick(detail.video, detail.audio, d.request)
+            val keys = listOfNotNull(video?.let { MediaCache.videoKey(detail.item, it) }, MediaCache.audioKey(detail.item, audio))
             val parts = Downloads.partsDir(this)
             val vPart = File(parts, "$id.video")
             val aPart = File(parts, "$id.audio")
@@ -126,8 +133,8 @@ class DownloadService : Service() {
             }
 
             // Thumbnail + SponsorBlock segments, so the video looks and skips the same offline
-            val thumb = saveThumb(id, detail.item.thumbnailUrl)
-            val segments = if (PlayerPrefs.sponsorBlock(this)) runCatching {
+            val thumb = runCatching { saveThumb(id, detail.item.thumbnailUrl) }.getOrNull()
+            val segments = if (PlayerPrefs.sponsorBlock(this) && cached == null) runCatching {
                 JSONArray().apply {
                     SponsorBlock.segments(d.item.url).forEach {
                         put(JSONObject().put("s", it.startMs).put("e", it.endMs).put("c", it.category))
@@ -159,9 +166,9 @@ class DownloadService : Service() {
                 base = aPart.length()
                 if (video != null) io.github.otnansirk.nontoon.player.sabr.SabrDownloader.download(this, spec, false, vPart, sabrProgress)
             } else {
-                fetch(id, audio.url, aPart, progress)
+                fetch(id, audio.url, aPart, progress, MediaCache.audioKey(detail.item, audio))
                 base = aPart.length()
-                if (video != null) fetch(id, video.url, vPart, progress)
+                if (video != null) fetch(id, video.url, vPart, progress, MediaCache.videoKey(detail.item, video))
             }
 
             checkActive(id)
@@ -189,6 +196,8 @@ class DownloadService : Service() {
                     doneBytes = it.totalBytes.coerceAtLeast(it.doneBytes), error = null,
                 )
             }
+            // The download now holds these files: no second copy in the video cache
+            runCatching { MediaCache.forget(this, d.item.url, keys) }
         } catch (_: Stopped) {
             // paused or removed: nothing to do, the parts stay for resuming
         } catch (e: Exception) {
@@ -226,15 +235,49 @@ class DownloadService : Service() {
         return video to audio
     }
 
-    /** Resumable ranged download into [part]; checks for pause/remove between buffers. */
-    private fun fetch(id: String, url: String, part: File, onBytes: (Long) -> Unit) {
+    /**
+     * The cached tracks when the cache holds exactly what [r] asks for, whole (same H.264/MP4 format, height,
+     * language track); null otherwise.
+     */
+    private fun pickCached(cached: VideoDetail?, r: DlRequest): Pair<VideoTrack?, AudioTrack>? {
+        cached ?: return null
+        val audio = cached.audio.firstOrNull() ?: return null
+        if (audio.mimeType != "audio/mp4" || (r.audioTrackId != null && audio.trackId != r.audioTrackId)) return null
+        if (!MediaCache.complete(this, MediaCache.audioKey(cached.item, audio) ?: return null)) return null
+        if (r.audioOnly) return null to audio
+        val video = cached.video.firstOrNull()
+            ?.takeIf { it.videoOnly && it.mimeType == "video/mp4" && it.h264 && it.height == r.height } ?: return null
+        if (!MediaCache.complete(this, MediaCache.videoKey(cached.item, video) ?: return null)) return null
+        return video to audio
+    }
+
+    /**
+     * Resumable ranged download into [part]; checks for pause/remove between buffers. Parts already in the video
+     * cache under [key] (same file, watched before) are copied from it instead of downloaded again.
+     */
+    private fun fetch(id: String, url: String, part: File, onBytes: (Long) -> Unit, key: String? = null) {
         var pos = part.length()
-        var total = -1L
+        var total = key?.let { MediaCache.length(this, it) }?.takeIf { it > 0 } ?: -1L
         var lastReport = 0L
         val buf = ByteArray(64 * 1024)
         FileOutputStream(part, true).use { out ->
             while (total < 0 || pos < total) {
                 checkActive(id)
+                val have = if (key != null && total > 0) MediaCache.cachedFrom(this, key, pos).coerceAtMost(total - pos) else 0L
+                if (have > 0) {
+                    MediaCache.copy(this, key!!, pos, have, out) { n ->
+                        pos += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReport > 700) {
+                            lastReport = now
+                            checkActive(id)
+                            onBytes(pos)
+                            Downloads.get(id)?.let { notify(notification(it.item.title, null, it.progress)) }
+                        }
+                    }
+                    continue
+                }
+                if (url.startsWith(MediaCache.SCHEME)) throw IOException("No connection")
                 val req = Request.Builder().url(url)
                     .header("User-Agent", OkHttpDownloader.USER_AGENT)
                     .header("Range", "bytes=$pos-${pos + CHUNK - 1}")

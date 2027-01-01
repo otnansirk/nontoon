@@ -248,6 +248,18 @@ Local subscriptions, autoplay next, chapters, captions.
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).
 - minSdk 26 is assumed (same as RioSense HUs).
 
+### Video cache (0.5.0) ☑ (2027-01-01)
+
+Automatic, hidden cache of watched videos (`player/MediaCache.kt`): progressive files go through a Media3
+`SimpleCache` under stable keys (`<id>|v|<itag>`, `<id>|a|<itag>|<track>`), LRU with a size that can change at once
+(Settings → Video cache: Off / 1 / 2 / 4 GB, default 1 GB). A small `media_cache.json` remembers which tracks were
+played, so History / Continue watching / the queue open a cached video without a connection
+(`MediaCache.offlineDetail`); the player says "Connect to the internet to keep watching" at the uncached part.
+With the cache on, non-live videos play progressive (H.264/MP4 first at the chosen height) instead of HLS.
+Downloads: copied from the cache where it has the same file (whole = no connection, no Wi-Fi wait), then
+`MediaCache.forget` removes it. Downloaded videos keep playing from the file (never cached). SABR videos are not
+cached yet.
+
 ### Pull to reload (0.4.1) ☑ (2027-01-01)
 
 Own pull-to-reload (`HomeScreen.PullToReload`, replaces Material's): the list follows the finger with growing

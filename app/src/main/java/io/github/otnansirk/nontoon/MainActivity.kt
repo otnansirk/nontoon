@@ -167,6 +167,7 @@ private fun NontoonRoot(app: NontoonApp) {
                     nav.open(Screen.Video(item))
                     scope.launch {
                         runCatching { io.github.otnansirk.nontoon.data.VideoRepository.detail(item.url) }
+                            .recoverCatching { e -> io.github.otnansirk.nontoon.player.MediaCache.offlineDetail(context, item.url) ?: throw e }
                             .onSuccess { d -> playDetail(d, false) }
                             .onFailure { PlayerHolder.notice("Couldn't open the video") }
                     }

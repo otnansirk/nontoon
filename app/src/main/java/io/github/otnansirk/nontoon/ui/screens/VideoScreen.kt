@@ -89,7 +89,8 @@ fun VideoScreen(
     var error by remember(item.url) { mutableStateOf<NontoonError?>(null) }
     var attempt by remember(item.url) { mutableStateOf(0) }
 
-    val audioFirst = PlayerPrefs.audioFirst(LocalContext.current)
+    val context = LocalContext.current
+    val audioFirst = PlayerPrefs.audioFirst(context)
     var autoplayed by remember(item.url) { mutableStateOf(false) }
 
     // Sound only when asked, or when there is no picture at all (an audio-only download and nothing to stream)
@@ -119,7 +120,17 @@ fun VideoScreen(
                     onPlay(d, startAudio(d))
                 }
             }
-            .onFailure { if (dl == null) error = it.asNontoon() }
+            .onFailure { e ->
+                if (dl != null) return@onFailure
+                // Watched before: play what the cache holds (works offline as far as it was cached)
+                val cached = io.github.otnansirk.nontoon.player.MediaCache.offlineDetail(context, item.url)
+                if (cached == null) { error = e.asNontoon(); return@onFailure }
+                if (detail == null) detail = cached
+                if (!autoplayed && PlayerHolder.now.value?.detail?.item?.url != item.url) {
+                    autoplayed = true
+                    onPlay(cached, startAudio(cached))
+                }
+            }
     }
     val play: (VideoDetail) -> Unit = { d -> onPlay(d, startAudio(d)) }
 

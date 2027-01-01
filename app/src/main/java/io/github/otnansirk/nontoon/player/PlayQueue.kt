@@ -103,8 +103,9 @@ object PlayQueue {
             val detail = when {
                 Network.online.value -> runCatching { VideoRepository.detail(item.url) }.getOrNull()
                     ?: dl?.let { offlineDetail(it.item) }
+                    ?: MediaCache.offlineDetail(context, item.url)
                 dl != null -> offlineDetail(dl.item)
-                else -> null
+                else -> MediaCache.offlineDetail(context, item.url)
             }
             if (_state.value?.index != i) return@launch
             if (detail == null) {

@@ -78,6 +78,7 @@ fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.dat
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cap by remember { mutableIntStateOf(PlayerPrefs.qualityCap(context)) }
+    var cacheGb by remember { mutableIntStateOf(io.github.otnansirk.nontoon.player.MediaCache.gb(context)) }
     var audioFirst by remember { mutableStateOf(PlayerPrefs.audioFirst(context)) }
     var sponsorBlock by remember { mutableStateOf(PlayerPrefs.sponsorBlock(context)) }
     var method by remember { mutableStateOf(PlayerPrefs.playbackMethod(context)) }
@@ -134,6 +135,31 @@ fun SettingsScreen(history: HistoryStore, feeds: io.github.otnansirk.nontoon.dat
                         } else {
                             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Label("Max video quality", "Lower uses less data and memory")
+                                segments(Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    ObsidianHairline()
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val segments = @Composable { m: Modifier ->
+                            ObsidianSegmentedRow(m) {
+                                io.github.otnansirk.nontoon.player.MediaCache.SIZES_GB.forEach { g ->
+                                    ObsidianSegment(if (g == 0) "Off" else "$g GB", cacheGb == g) {
+                                        cacheGb = g
+                                        scope.launch(kotlinx.coroutines.Dispatchers.IO) { io.github.otnansirk.nontoon.player.MediaCache.setGb(context, g) }
+                                    }
+                                }
+                            }
+                        }
+                        val label = @Composable { m: Modifier -> Label("Video cache", "Recently watched videos keep playing without a connection", m) }
+                        if (maxWidth >= 480.dp) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                label(Modifier.weight(1f))
+                                segments(Modifier.width(280.dp))
+                            }
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                label(Modifier)
                                 segments(Modifier.fillMaxWidth())
                             }
                         }

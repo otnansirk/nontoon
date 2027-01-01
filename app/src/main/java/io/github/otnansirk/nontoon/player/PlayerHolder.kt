@@ -178,8 +178,15 @@ object PlayerHolder {
             return
         }
         if (detail.sabr != null) { playSabr(detail, audioOnly, startMs); return }
-        play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null)
+        play(context, detail, audioOnly, startMs, useHls = detail.hlsUrl != null && !cacheFirst(detail))
     }
+
+    /**
+     * With the video cache on, a non-live video plays from its plain files (through [MediaCache], under a stable
+     * key) instead of HLS, so what is watched stays playable offline and a later download can reuse it.
+     */
+    private fun cacheFirst(d: VideoDetail) =
+        MediaCache.enabled(appContext) && !d.item.isLive && d.audio.isNotEmpty()
 
     // --- SABR (the site's newer protocol, player/sabr) -----------------------------------------------------------
 
@@ -494,7 +501,8 @@ object PlayerHolder {
 
     private fun buildSource(d: VideoDetail, audioOnly: Boolean, useHls: Boolean = false): Pair<MediaSource, VideoTrack?>? {
         val item = mediaItem(d)
-        val progressive = ProgressiveMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(FailFastOn4xx)
+        val progressive = ProgressiveMediaSource.Factory(MediaCache.factory(appContext, dataSource))
+            .setLoadErrorHandlingPolicy(FailFastOn4xx)
         if (d.item.isLive || (d.video.isEmpty() && d.audio.isEmpty()) || (useHls && d.hlsUrl != null)) {
             val hls = d.hlsUrl ?: return null
             return withSubtitle(
@@ -504,16 +512,27 @@ object PlayerHolder {
         }
         val langAudio = Tracks.audioFor(d.audio, audioChoice.takeIf { choiceUrl == d.item.url })
         val audio = langAudio.firstOrNull { it.mimeType == "audio/mp4" } ?: langAudio.firstOrNull()
+        val audioKey = audio?.let { MediaCache.audioKey(d.item, it) }
         if (audioOnly) {
             val url = audio?.url ?: return null
-            return withSubtitle(progressive.createMediaSource(item.buildUpon().setUri(url).build())) to null
+            MediaCache.remember(appContext, d, null, audio)
+            return withSubtitle(progressive.createMediaSource(item.buildUpon().setUri(url).setCustomCacheKey(audioKey).build())) to null
         }
         val cap = PlayerPrefs.qualityCap(appContext)
-        val track = d.video.filter { it.height in 1..cap }.maxByOrNull { it.height }
-            ?: d.video.minByOrNull { it.height } ?: return null
-        val video = progressive.createMediaSource(item.buildUpon().setUri(track.url).build())
+        // the best height under the cap; at that height H.264 in MP4 first (HU decoders, and the same file a
+        // download takes, so a download can reuse the cache)
+        val best = d.video.filter { it.height in 1..cap }.maxOfOrNull { it.height }
+        val track = best?.let { h ->
+            d.video.filter { it.height == h }.let { same ->
+                same.firstOrNull { it.h264 && it.videoOnly && it.mimeType == "video/mp4" } ?: same.first()
+            }
+        } ?: d.video.minByOrNull { it.height } ?: return null
+        MediaCache.remember(appContext, d, track, audio.takeIf { track.videoOnly })
+        val video = progressive.createMediaSource(
+            item.buildUpon().setUri(track.url).setCustomCacheKey(MediaCache.videoKey(d.item, track)).build()
+        )
         if (!track.videoOnly || audio == null) return withSubtitle(video) to track
-        val sound = progressive.createMediaSource(MediaItem.fromUri(Uri.parse(audio.url)))
+        val sound = progressive.createMediaSource(MediaItem.Builder().setUri(Uri.parse(audio.url)).setCustomCacheKey(audioKey).build())
         return withSubtitle(MergingMediaSource(true, video, sound)) to track
     }
 
@@ -541,6 +560,17 @@ object PlayerHolder {
         val pos = exo?.currentPosition ?: 0
         val failed = (error.cause as? HttpDataSource.InvalidResponseCodeException)
         android.util.Log.w("Nontoon", "playback error stage=$recoverStage hls=${n.hls} offline=${n.offline} http=${failed?.responseCode}")
+        val fromCache = n.detail.audio.any { it.url.startsWith(MediaCache.SCHEME) }
+        if (!n.offline && (fromCache || !online(appContext))) {
+            // Played from the cache without a connection and reached the part that isn't cached
+            notice("Connect to the internet to keep watching")
+            if (fromCache && online(appContext)) scope.launch {
+                runCatching { VideoRepository.detail(url, fresh = true) }.onSuccess { fresh ->
+                    if (_now.value?.detail?.item?.url == url) play(appContext, fresh, n.audioOnly, pos, useHls = false)
+                }
+            }
+            return
+        }
         if (n.offline) {
             // Local file unreadable (e.g. the USB drive was taken out): stream it instead when possible
             scope.launch {

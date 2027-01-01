@@ -37,6 +37,8 @@ class NontoonApp : Application(), SingletonImageLoader.Factory {
         feed = FeedRepository(this, history)
         feeds = FeedStore(this)
         appScope.launch { history.load() }
+        // open the video cache off the main thread (reads its index)
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { io.github.otnansirk.nontoon.player.MediaCache.get(this@NontoonApp) } }
         appScope.launch { runCatching { UpdateChecker.checkDaily(this@NontoonApp) } }
         PlayerHolder.onPosition = { url, pos -> appScope.launch { history.setPosition(url, pos) } }
         // Play all: each next video resumes where it was left and goes into the history like a tapped one
