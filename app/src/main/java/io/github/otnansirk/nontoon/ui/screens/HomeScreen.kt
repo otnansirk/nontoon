@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -341,25 +342,111 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
     }
 }
 
-/** Pull down to reload, with the Nontoon infinity mark as the indicator (fills while pulling, runs while loading). */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/**
+ * Pull down to reload. The list itself follows the finger (with growing resistance) and the Nontoon infinity mark
+ * behind it fills up with the pull; at a full pull the phone ticks once. Released past that point, the list settles
+ * a little lower, the mark runs round the infinity at least once (longer while loading still goes on), then the list
+ * springs back up and covers it. Released early, the list just springs back.
+ */
 @Composable
 private fun PullToReload(refreshing: Boolean, onRefresh: () -> Unit, top: Dp, content: @Composable () -> Unit) {
-    val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = refreshing, onRefresh = onRefresh, state = state, modifier = Modifier.fillMaxSize(),
-        indicator = {
-            val pull = state.distanceFraction
-            val shown = if (refreshing) 1f else pull.coerceIn(0f, 1f)
-            if (shown > 0f) Box(
-                Modifier.align(Alignment.TopCenter)
-                    .padding(top = top - 8.dp)
-                    .graphicsLayer { translationY = (shown * 24.dp.toPx()); alpha = shown }
-                    .clip(RoundedCornerShape(22.dp)).background(Obsidian.Panel)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) { io.github.otnansirk.nontoon.ui.components.InfinityLoader(pull, refreshing) }
-        },
-    ) { content() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val threshold = with(density) { 76.dp.toPx() }
+    val hold = with(density) { 64.dp.toPx() }
+    val maxPull = threshold * 1.8f
+    var drag by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var running by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val head = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val stillRefreshing by androidx.compose.runtime.rememberUpdatedState(refreshing)
+    val reload by androidx.compose.runtime.rememberUpdatedState(onRefresh)
+
+    fun springTo(target: Float, stiffness: Float, damping: Float) {
+        settle?.cancel()
+        settle = scope.launch {
+            androidx.compose.animation.core.animate(
+                drag, target, animationSpec = androidx.compose.animation.core.spring(damping, stiffness)
+            ) { v, _ -> drag = v }
+        }
+    }
+
+    fun startReload() {
+        running = true
+        reload()
+        springTo(hold, stiffness = 380f, damping = 0.62f) // drops into place with a little bounce
+        scope.launch {
+            var loops = 0
+            while (loops < 1 || stillRefreshing) {
+                head.snapTo(0f)
+                head.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing))
+                loops++
+            }
+            settle?.join()
+            springTo(0f, stiffness = 260f, damping = 0.8f)
+            settle?.join()
+            running = false; armed = false; head.snapTo(0f)
+        }
+    }
+
+    val connection = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                // Pushing back up while pulled: shrink the pull before the list scrolls
+                if (running || available.y >= 0f || drag <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                settle?.cancel()
+                val next = (drag + available.y).coerceAtLeast(0f)
+                val used = next - drag
+                drag = next
+                if (armed && drag < threshold) armed = false
+                return androidx.compose.ui.geometry.Offset(0f, used)
+            }
+
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                // At the top and still pulling down: the list follows, harder the further it goes
+                if (running || available.y <= 0f || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                settle?.cancel()
+                val resistance = 0.55f * (1f - drag / maxPull).coerceIn(0.12f, 1f)
+                drag = (drag + available.y * resistance).coerceAtMost(maxPull)
+                if (!armed && drag >= threshold) {
+                    armed = true
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                }
+                return androidx.compose.ui.geometry.Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (running || drag <= 0f) return androidx.compose.ui.unit.Velocity.Zero
+                if (drag >= threshold) startReload() else springTo(0f, stiffness = 420f, damping = 0.78f)
+                return available
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
+        // Behind the list: the mark, centred in the gap the pull opens
+        if (drag > 0.5f) {
+            val gap = with(density) { drag.toDp() }
+            val shown = (drag / (threshold * 0.6f)).coerceIn(0f, 1f)
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = top).height(gap).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                io.github.otnansirk.nontoon.ui.components.InfinityLoader(
+                    progress = (drag / threshold).coerceIn(0f, 1f),
+                    head = if (running) head.value else null,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = shown
+                        val sc = 0.75f + 0.25f * shown
+                        scaleX = sc; scaleY = sc
+                    }
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = drag }) { content() }
+    }
 }
 
 @Composable

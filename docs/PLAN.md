@@ -248,6 +248,13 @@ Local subscriptions, autoplay next, chapters, captions.
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).
 - minSdk 26 is assumed (same as RioSense HUs).
 
+### Pull to reload (0.4.1) ☑ (2027-01-01)
+
+Own pull-to-reload (`HomeScreen.PullToReload`, replaces Material's): the list follows the finger with growing
+resistance and the infinity mark behind it fills with the pull; a haptic tick at a full pull; released there, the
+list springs to a short hold, the mark runs at least one whole lap (more while loading lasts), then the list
+springs back up. Released early it just springs back. Checked on the phone.
+
 ### SABR + playback tokens (0.4.0) ☑ (2027-01-01)
 Why: the site's newer streaming protocol (SABR) is where it is heading; the extractor's default client ("mweb")
 already returns only SABR. We play plain files + HLS through the "visionos" client today (see 0.3.2). Plan (owner,
