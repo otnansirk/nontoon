@@ -133,10 +133,16 @@ private fun NontoonRoot(app: NontoonApp) {
     }
 
     // Phone: turning it sideways on the playing video's page goes fullscreen, turning it back leaves it (like the
-    // site's app). Head units (smallest width >= 600 dp) keep the button only.
+    // site's app). Head units and tablets keep the button only.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val phone = config.smallestScreenWidthDp < 600
     val landscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // A phone is a small screen whose natural orientation is portrait (landscape = turned 90 / 270 degrees). Head
+    // units and most tablets are landscape by nature; a 1024x600 HU is only ~576 dp on its short side once the
+    // status bar is taken off, so screen width alone would mistake it for a phone.
+    val rotation = androidx.compose.ui.platform.LocalView.current.display?.rotation ?: android.view.Surface.ROTATION_0
+    val turned = rotation == android.view.Surface.ROTATION_90 || rotation == android.view.Surface.ROTATION_270
+    val naturalPortrait = if (landscape) turned else !turned
+    val phone = naturalPortrait && config.smallestScreenWidthDp < 600
     val canFullscreen = now?.let { n -> !n.audioOnly && (nav.current as? Screen.Video)?.item?.url == n.detail.item.url } == true
     LaunchedEffect(landscape, canFullscreen) {
         if (!phone) return@LaunchedEffect

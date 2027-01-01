@@ -221,13 +221,15 @@ fun VideoScreen(
             MiniPlayer(playingHere, onOpen = {}, showPicture = false,
                 modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((morph.value - 0.35f) / 0.65f).coerceIn(0f, 1f) })
         }
-        val wide = maxWidth >= 720.dp
+        // Side by side only on wide landscape screens (HU, tablet on its side); a tablet held upright stacks like a
+        // phone so the player gets the full width
+        val wide = maxWidth >= 720.dp && maxWidth > maxHeight
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 // The player stays put; only the text under it scrolls
                 Column(Modifier.weight(0.6f).fillMaxHeight().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                     PlayerArea(shown, detail, error, play, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen,
-                        onBack = onBack, shape = RoundedCornerShape(10.dp), dragModifier = pageDragModifier, dragging = morph.value > 0f)
+                        onBack = onBack, shape = RoundedCornerShape(10.dp), dragModifier = pageDragModifier, dragging = morph.value > 0f, onRetry = { attempt++ })
                     Column(
                         Modifier.weight(1f).fillMaxWidth().then(pageAlpha).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -241,11 +243,11 @@ fun VideoScreen(
                 ) { relatedItems(related, detail == null && error == null, onOpen) }
             }
         } else {
-            // Phone (portrait): the player runs edge to edge at the very top and stays there (like the site's app);
+            // Phone / upright tablet: the player runs edge to edge at the very top and stays there (like the site's app);
             // Back is a chevron on the player, title, actions and Up next scroll under it
             Column(Modifier.fillMaxSize()) {
                 PlayerArea(shown, detail, error, play, now = now?.takeIf { it.detail.item.url == item.url }, onFullscreen = onFullscreen,
-                    onBack = onBack, shape = androidx.compose.ui.graphics.RectangleShape, dragModifier = pageDragModifier, dragging = morph.value > 0f)
+                    onBack = onBack, shape = androidx.compose.ui.graphics.RectangleShape, dragModifier = pageDragModifier, dragging = morph.value > 0f, onRetry = { attempt++ })
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().then(pageAlpha), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
                     item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Info(shown, detail, error, onRetry = { attempt++ }) } }
                     relatedItems(related, detail == null && error == null, onOpen)
@@ -267,19 +269,31 @@ private fun PlayerArea(
     shape: androidx.compose.ui.graphics.Shape,
     dragModifier: Modifier,
     dragging: Boolean,
+    onRetry: () -> Unit,
 ) {
     if (now != null) {
         PlayerBox(now, fullscreen = false, onFullscreen = onFullscreen, onBack = onBack, hideControls = dragging,
             modifier = dragModifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape))
     } else {
         // Before playback starts: thumbnail with a spinner while loading, or a play mark if it didn't start
+        // The site gave no stream for it (it happens now and then): say so instead of a play mark that does nothing
+        val noStream = detail != null && detail.video.isEmpty() && detail.audio.isEmpty() && detail.hlsUrl == null &&
+            Downloads.done(item.url) == null
         Box(
             dragModifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape)
-                .clickable(enabled = detail != null) { detail?.let(onPlay) },
+                .clickable(enabled = detail != null) { if (noStream) onRetry() else detail?.let(onPlay) },
             contentAlignment = Alignment.Center
         ) {
             Thumbnail(item, Modifier.fillMaxSize())
-            if (error == null) Box(
+            if (noStream) Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Obsidian.Background.copy(alpha = 0.78f))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Can't play this video right now", color = Obsidian.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("Tap to try again", color = Obsidian.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            else if (error == null) Box(
                 Modifier.size(64.dp).clip(CircleShape).background(Obsidian.Background.copy(alpha = 0.6f)),
                 contentAlignment = Alignment.Center
             ) {

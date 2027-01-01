@@ -204,7 +204,7 @@ object PlayerHolder {
     private fun play(context: Context, detail: VideoDetail, audioOnly: Boolean, startMs: Long, useHls: Boolean) {
         val p = player(context)
         ensureService()
-        val source = buildSource(detail, audioOnly, useHls) ?: return
+        val source = buildSource(detail, audioOnly, useHls) ?: run { notice("Can't play this video right now"); return }
         val hls = source.second == null && detail.hlsUrl != null && (useHls || detail.item.isLive || detail.video.isEmpty())
         applyTracks(p, videoOff = audioOnly && hls)
         _now.value = NowPlaying(detail, audioOnly, if (audioOnly || hls) null else source.second?.label, hls = hls)
