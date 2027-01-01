@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -308,7 +307,7 @@ private fun PlayerArea(
                 Modifier.size(64.dp).clip(CircleShape).background(Obsidian.Background.copy(alpha = 0.6f)),
                 contentAlignment = Alignment.Center
             ) {
-                if (detail == null) CircularProgressIndicator(Modifier.size(30.dp), color = Obsidian.Text, strokeWidth = 3.dp)
+                if (detail == null) io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.size(64.dp, 32.dp))
                 else Icon(Icons.Play, "Play", tint = Obsidian.Text, modifier = Modifier.size(30.dp))
             }
             // Back stays reachable before the player is up

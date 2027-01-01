@@ -248,6 +248,13 @@ Local subscriptions, autoplay next, chapters, captions.
 - Signing key for releases: new key for Nontoon (never reuse the RioSense keystore).
 - minSdk 26 is assumed (same as RioSense HUs).
 
+### Longer "For you" (0.5.0) ☑ (2027-01-01)
+
+Reaching the end of Home asks for more (`FeedRepository.more`): one search per round with keywords from the watched
+videos (title words, then channel, newest first), up to 5 rounds, stopping earlier when a round brings nothing
+new. Then the footer shows a plain search icon + "Search" that opens search with the keyboard up (replaces
+"Refresh feed", which looked dead; pull down still reloads). Checked on the phone: ~60 + 79 videos.
+
 ### Video cache (0.5.0) ☑ (2027-01-01)
 
 Automatic, hidden cache of watched videos (`player/MediaCache.kt`): progressive files go through a Media3

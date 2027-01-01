@@ -80,15 +80,27 @@ fun Splash(onDone: () -> Unit) {
     }
 }
 
+/** The loading indicator everywhere in the app: the infinity mark with a piece running round it, endlessly. */
+@Composable
+fun InfinitySpinner(modifier: Modifier = Modifier, color: Color? = null) {
+    val run = androidx.compose.animation.core.rememberInfiniteTransition(label = "spinner")
+    val head by run.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "head"
+    )
+    InfinityLoader(progress = 1f, head = head, modifier = modifier, color = color)
+}
+
 /**
  * The same mark as a small loader (pull to refresh): [progress] fills the ring while pulling; with [head] (0..1, one
  * lap) a piece of the ring runs round the infinity instead. The caller drives the lap, so it can finish whole laps.
  */
 @Composable
-fun InfinityLoader(progress: Float, head: Float?, modifier: Modifier = Modifier) {
+fun InfinityLoader(progress: Float, head: Float?, modifier: Modifier = Modifier, color: Color? = null) {
     val context = LocalContext.current
     val icon = remember { AppIcon.current(context) }
-    val fill = if (icon == AppIcon.RED || icon == AppIcon.RED_OBSIDIAN) Color(0xFFFF1E1E) else Color.White
+    val fill = color ?: if (icon == AppIcon.RED || icon == AppIcon.RED_OBSIDIAN) Color(0xFFFF1E1E) else Color.White
     val ring = remember { infinityPath() }
     val measure = remember { PathMeasure().apply { setPath(ring, false) } }
     val part = remember { Path() }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -203,7 +202,7 @@ fun SearchScreen(
                 results.isEmpty() -> MessageState("No results", "Try different words.")
                 else -> VideoGrid(results, onOpen, onNearEnd = ::loadMore, footer = {
                     if (loadingMore) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
+                        io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.size(48.dp, 24.dp))
                     }
                 })
             }

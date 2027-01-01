@@ -544,7 +544,7 @@ private fun DiagnosticsPage(onBack: () -> Unit) {
                                 "Runs the site's browser check in a hidden page, for the newer streaming method",
                                 Modifier.weight(1f)
                             )
-                            if (running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Obsidian.Text, strokeWidth = 2.dp)
+                            if (running) io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.size(44.dp, 22.dp))
                             else ObsidianTextAction("Run", {
                                 running = true; copied = false
                                 scope.launch {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -239,7 +238,7 @@ fun PlayerBox(
         VideoSurface(player, now, Modifier.fillMaxSize(), showAudioIcon = !controls, hasFrame = ui.hasFrame, captionsAside = if (!controls) 0 else if (maxHeight >= 260.dp) 1 else 2)
 
         if (ui.buffering && !controls) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Obsidian.Progress, strokeWidth = 3.dp)
+            io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.align(Alignment.Center).size(72.dp, 36.dp))
         }
         val skipNotice by PlayerHolder.skipNotice.collectAsState()
         skipNotice?.let { msg ->
@@ -317,7 +316,7 @@ fun PlayerBox(
                         .clickable { touch(); if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (ui.buffering) CircularProgressIndicator(Modifier.size(playSize * 0.5f), color = Obsidian.Text, strokeWidth = 3.dp)
+                    if (ui.buffering) io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.size(playSize * 0.8f, playSize * 0.4f))
                     else Icon(
                         if (ui.isPlaying) Icons.Pause else Icons.Play, if (ui.isPlaying) "Pause" else "Play",
                         tint = Obsidian.Text, modifier = Modifier.size(playSize * 0.56f)

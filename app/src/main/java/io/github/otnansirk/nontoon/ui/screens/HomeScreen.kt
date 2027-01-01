@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -147,7 +147,7 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
         val current = list.firstOrNull { it.id == selected }
-        if (current == null) ForYou(history, feed, onOpen, top)
+        if (current == null) ForYou(history, feed, onOpen, onSearch, top)
         else QueryFeed(current, onOpen, top)
 
         Column(
@@ -240,7 +240,7 @@ private fun UpdateBanner(modifier: Modifier) {
 }
 
 @Composable
-private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoItem) -> Unit, top: Dp) {
+private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoItem) -> Unit, onSearch: () -> Unit, top: Dp) {
     val online by io.github.otnansirk.nontoon.data.Network.online.collectAsState()
     val watched by history.watched.collectAsState()
     var items by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
@@ -250,12 +250,37 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
     val hasHistory = watched.isNotEmpty()
     val newestWatched = watched.firstOrNull()?.item?.url
 
+    // The end of the feed asks for more (searches related to what was watched) until one brings nothing new
+    var round by remember { mutableIntStateOf(0) }
+    // After a reload the list starts at the top again (otherwise it stays on the item that was first before)
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var reloaded by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reloaded) { if (reloaded > 0) grid.scrollToItem(0) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
+
     fun refresh() = scope.launch {
         loading = true; error = null
         runCatching { feed.refresh() }
-            .onSuccess { items = it }
+            .onSuccess { items = it; round = 0; ended = false; reloaded++ }
             .onFailure { error = it.asNontoon() }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || ended || items.isEmpty()) return
+        if (round >= FeedRepository.MORE_ROUNDS) { ended = true; return }
+        loadingMore = true
+        scope.launch {
+            val shown = items.map { it.url }.toHashSet()
+            runCatching { feed.more(round, shown) }
+                .onSuccess { more ->
+                    android.util.Log.i("Nontoon", "feed more: round $round, ${more.size} new")
+                    round++; if (more.isEmpty()) ended = true else items = items + more
+                }
+                .onFailure { android.util.Log.w("Nontoon", "feed more failed: ${it.message}"); ended = true }
+            loadingMore = false
+        }
     }
 
     LaunchedEffect(Unit) { if (items.isEmpty()) items = feed.cached() }
@@ -275,13 +300,28 @@ private fun ForYou(history: HistoryStore, feed: FeedRepository, onOpen: (VideoIt
             MessageState(t, b, "Try again", { refresh() })
         }
         else -> PullToReload(loading, { refresh() }, top) {
-            VideoGrid(items, onOpen, top = top, footer = {
+            VideoGrid(items, onOpen, top = top, state = grid, onNearEnd = { loadMore() }, footer = {
                 Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
-                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Obsidian.Progress, strokeWidth = 2.dp)
-                    else ObsidianTextAction("Refresh feed", { refresh() })
+                    if (ended) SearchAction(onSearch)
+                    // quiet: small, white and dimmed (more videos are just coming in)
+                    else io.github.otnansirk.nontoon.ui.components.InfinitySpinner(
+                        Modifier.size(38.dp, 19.dp).graphicsLayer { alpha = 0.4f }, color = androidx.compose.ui.graphics.Color.White
+                    )
                 }
             })
         }
+    }
+}
+
+/** The end of the feed: a plain search icon + "Search" that opens search with the keyboard up. */
+@Composable
+private fun SearchAction(onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        androidx.compose.material3.Icon(Icons.Search, null, tint = Obsidian.Selected, modifier = Modifier.size(18.dp))
+        Text("Search", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Obsidian.Selected)
     }
 }
 
@@ -302,6 +342,9 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
     var loadingMore by remember(key) { mutableStateOf(false) }
     var attempt by remember(key) { mutableIntStateOf(0) }
     var reloading by remember(key) { mutableStateOf(false) }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var reloaded by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(reloaded) { if (reloaded > 0) grid.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(online) { if (online && error != null) attempt++ }
 
@@ -315,6 +358,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
             .onSuccess {
                 items = it.items; next = it.next
                 FeedResults.map[key] = FeedResults.Entry(it.items, it.next, System.currentTimeMillis())
+                if (attempt > 0) reloaded++
             }
             .onFailure { if (items.isEmpty()) error = it.asNontoon() }
         reloading = false
@@ -327,7 +371,7 @@ private fun QueryFeed(feed: Feed, onOpen: (VideoItem) -> Unit, top: Dp) {
             MessageState(t, b, "Try again", { attempt++ })
         }
         items.isEmpty() -> Padded(top) { Loading() }
-        else -> PullToReload(reloading, { reloading = true; attempt++ }, top) { VideoGrid(items, onOpen, top = top, onNearEnd = {
+        else -> PullToReload(reloading, { reloading = true; attempt++ }, top) { VideoGrid(items, onOpen, top = top, state = grid, onNearEnd = {
             val token = next ?: return@VideoGrid
             if (loadingMore) return@VideoGrid
             loadingMore = true
@@ -505,8 +549,10 @@ fun VideoGrid(
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     onNearEnd: (() -> Unit)? = null,
+    state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
 ) {
     LazyVerticalGrid(
+        state = state,
         columns = GridCells.Adaptive(minSize = 240.dp),
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = top, bottom = 16.dp),
         modifier = Modifier.fillMaxSize()
@@ -524,6 +570,6 @@ fun VideoGrid(
 @Composable
 fun Loading(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(36.dp), color = Obsidian.Progress, strokeWidth = 3.dp)
+        io.github.otnansirk.nontoon.ui.components.InfinitySpinner(Modifier.size(72.dp, 36.dp))
     }
 }

@@ -42,6 +42,27 @@ class FeedRepository(context: Context, private val history: HistoryStore) {
         feed.take(MAX_ITEMS).also { save(it) }
     }
 
+    /**
+     * More for the end of the feed: one search per call, with keywords taken from the watched videos (title words,
+     * then the channel; newest first). [round] picks the query; empty = nothing new (the UI stops asking).
+     */
+    suspend fun more(round: Int, shown: Collection<String>): List<VideoItem> {
+        val query = moreQueries().getOrNull(round) ?: return emptyList()
+        val watched = history.watched.value.map { it.item.url }.toHashSet()
+        return VideoRepository.search(query).items.filter { !it.isLive && it.url !in watched && it.url !in shown }
+    }
+
+    private fun moreQueries(): List<String> =
+        history.watched.value.take(MORE_ROUNDS).flatMap { w -> listOfNotNull(keywords(w.item.title), w.item.channel.takeIf { it.isNotBlank() }) }
+            .distinctBy { it.lowercase() }.take(MORE_ROUNDS)
+
+    /** The first few real words of a title ("Lagu Pop Indonesia Terbaru 2026 🎵 ... | ..." → "Lagu Pop Indonesia Terbaru"). */
+    private fun keywords(title: String): String? {
+        val first = title.replace(Regex("[\\[(【{].*?[\\])】}]"), " ").split('|', '–', '—', '-', ':', '•', '#').firstOrNull { it.isNotBlank() } ?: return null
+        val words = Regex("[\\p{L}\\p{N}']+").findAll(first).map { it.value }.toList()
+        return words.take(4).joinToString(" ").takeIf { words.isNotEmpty() }
+    }
+
     private suspend fun save(items: List<VideoItem>) = withContext(Dispatchers.IO) {
         runCatching { cache.writeText(JSONArray().apply { items.forEach { put(it.toJson()) } }.toString()) }
     }
@@ -49,5 +70,7 @@ class FeedRepository(context: Context, private val history: HistoryStore) {
     companion object {
         private const val SEEDS = 4
         private const val MAX_ITEMS = 60
+        /** Searches added at the end of the feed at most (stops earlier when one brings nothing new). */
+        const val MORE_ROUNDS = 5
     }
 }
