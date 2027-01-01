@@ -26,9 +26,9 @@ object PlayerPrefs {
         io.github.otnansirk.nontoon.data.Extractor.playbackMethod = method
     }
 
-    /** Skip sponsor segments with SponsorBlock (owner: on by default). */
+    /** Skip sponsor segments with SponsorBlock (owner 2027-01-01: off by default). */
     fun sponsorBlock(context: Context): Boolean =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("sponsorblock", true)
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("sponsorblock", false)
 
     fun setSponsorBlock(context: Context, on: Boolean) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("sponsorblock", on).apply()

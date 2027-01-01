@@ -126,7 +126,7 @@ GPL-3.0 notice, credits, `api.pipepipe.dev` disclosure, "not affiliated"; no sou
 5. ☐ First release: the owner creates the Nontoon keystore + repo secrets, then tags `v0.1.0`.
 
 ### Phase 6: SponsorBlock, region, voice search ☑ (2026-12-30, checked on phone)
-1. SponsorBlock (F8, `data/SponsorBlock.kt`), **on by default** (owner): skips sponsor, self-promotion, interaction
+1. SponsorBlock (F8, `data/SponsorBlock.kt`), **off by default** (owner 2027-01-01; was on): skips sponsor, self-promotion, interaction
    reminders and non-music parts; k-anonymity endpoint (4-char hash prefix); each segment skipped once (seeking back
    into it doesn't skip again); "Skipped sponsor" label on the player; toggle in Settings.
 2. Region (F6): Settings → Content → Region (Auto + 15 countries) → `NewPipe.setPreferredContentCountry`; saved

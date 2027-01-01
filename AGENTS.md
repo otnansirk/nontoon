@@ -62,8 +62,8 @@ where the plan lives (`docs/PLAN.md`).
   (owner, 2026-12-30): the source is the public repo the release is published from.
 - No ads, no analytics, no crash reporting to third parties, no location. Watch history stays on the device.
 - Known third-party calls: the video site itself, (until a local decoder exists) the extractor's fallback
-  signature decoder `api.pipepipe.dev`, and SponsorBlock `sponsor.ajay.app` (**on by default**, owner 2026-12-30;
-  only a 4-character SHA-256 prefix of the video id is sent; can be switched off in Settings), and for playback tokens (SABR, owner 2027-01-01) the site's own anti-bot
+  signature decoder `api.pipepipe.dev`, and SponsorBlock `sponsor.ajay.app` (**off by default**, owner 2027-01-01;
+  only a 4-character SHA-256 prefix of the video id is sent; can be switched on in Settings), and for playback tokens (SABR, owner 2027-01-01) the site's own anti-bot
   services `www.google.com/js/th/...` (challenge script) and `jnn-pa.googleapis.com` (GenerateIT), the same ones
   the site's web player and PipePipe use (`player/PoToken.kt`). Don't add others without the owner.
 
